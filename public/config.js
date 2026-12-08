@@ -283,7 +283,7 @@ window.SITE_CONFIG = {
     googleAds: {
       id: "AW-18590283906",
       conversionDemande: "PLWDCNiOw70dEILxxKBF",
-      conversionAppel: "",
+      conversionAppel: "o7ZsCOne9McdEILxxKBF",   // « Clic sur le numéro (site) », créée le 08/12/2026
       conversionWhatsApp: "",
       valeurParDefaut: 120,
       dureeConsentementJours: 182
