@@ -43,7 +43,7 @@
   <nav class="ch-tabs" id="onglets" hidden>
     <button type="button" class="ch-tab is-on" data-vue="vueSaisie">Nouvelle course</button>
     <button type="button" class="ch-tab" data-vue="vueCompteur">Compteur</button>
-    <button type="button" class="ch-tab" data-vue="vueJour">Courses du jour</button>
+    <button type="button" class="ch-tab" data-vue="vueJour">Mes courses</button>
   </nav>
 
   <!-- 1. Saisie -->
@@ -120,6 +120,16 @@
       <p class="ch-prix" id="cMontant"></p>
       <p class="ch-trajet" id="cTrajet"></p>
       <p class="ch-muted ch-petit" id="cJustif"></p>
+    </div>
+
+    <div class="ch-card ch-stack" id="cMessages" hidden>
+      <p class="ch-lab">SMS au client (texte déjà rempli, appuyez sur Envoyer)</p>
+      <a class="ch-btn ch-btn--or" id="cSmsConfirm" href="#">Confirmation de réservation</a>
+      <div class="ch-row ch-row--2">
+        <a class="ch-btn" id="cSmsRappel" href="#">Rappel (la veille)</a>
+        <a class="ch-btn" id="cSmsAvis" href="#">Demander un avis</a>
+      </div>
+      <p class="ch-muted ch-petit" id="cMessagesInfo"></p>
     </div>
 
     <div class="ch-card ch-stack" id="cPayer" hidden>
@@ -238,13 +248,13 @@
   <!-- 3. Courses du jour -->
   <section id="vueJour" hidden>
     <div class="ch-stack" id="liste"></div>
-    <p class="ch-muted ch-centre" id="listeVide" hidden>Aucune course saisie aujourd'hui ni hier.</p>
+    <p class="ch-muted ch-centre" id="listeVide" hidden>Aucune course d'hier aux 7 prochains jours.</p>
   </section>
 </main>
 
-<script src="/config.js?v=20261208a"></script>
+<script src="/config.js?v=20261208b"></script>
 <script src="/assets/js/qrcode.min.js?v=1.4.4"></script>
 <script src="/assets/js/adresses.js"></script>
-<script src="/assets/js/chauffeur.js?v=20261126e"></script>
+<script src="/assets/js/chauffeur.js?v=20261208b"></script>
 </body>
 </html>

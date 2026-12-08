@@ -282,12 +282,26 @@ await t("annulation avant paiement : lien désactivé ; impossible une fois pay�
   r = await ch({ action: "annuler", ref: H.ref }); assert.equal(r.status, 409);
 });
 
-await t("courses du jour : liste des courses saisies, plus récentes d'abord", async () => {
+await t("mes courses : d'hier à J+7, à venir d'abord (la plus proche en tête), puis passées (la plus récente en tête)", async () => {
   const r = await ch({ action: "jour" });
   assert.equal(r.status, 200);
   assert.ok(r.j.courses.length >= 6);
   assert.ok(r.j.courses.some((c) => c.ref === H.ref && c.horsStripe));
-  const t0 = r.j.courses.map((c) => c.reservationLe); assert.deepEqual(t0, [...t0].sort().reverse());
+  const ms = (c) => Date.parse(c.priseEnCharge || c.reservationLe), seuil = NOW - 3 * 3600_000;
+  const l = r.j.courses, i = l.findIndex((c) => ms(c) < seuil), av = i < 0 ? l : l.slice(0, i), pa = i < 0 ? [] : l.slice(i);
+  assert.ok(pa.every((c) => ms(c) < seuil), "aucune course à venir après les passées");
+  av.slice(1).forEach((c, k) => assert.ok(ms(c) >= ms(av[k]), "à venir : ordre croissant"));
+  pa.slice(1).forEach((c, k) => assert.ok(ms(c) <= ms(pa[k]), "passées : ordre décroissant"));
+});
+
+await t("mes courses : une réservation téléphone pour dans 3 jours apparaît (rappel de la veille possible) ; au-delà de J+7, non", async () => {
+  const a = await ch(course({ quand: "plus_tard", date: "2026-11-20", heure: "05:30", destination: "Aéroport Lyon Saint-Exupéry", montant: 575, motif: "forfait aéroport" }));
+  const b = await ch(course({ quand: "plus_tard", date: "2026-11-30", heure: "10:00", montant: 50, motif: "forfait" }));
+  assert.equal(a.status, 200); assert.equal(b.status, 200);
+  const l = (await ch({ action: "jour" })).j.courses;
+  const A = l.find((c) => c.ref === a.j.course.ref);
+  assert.ok(A && A.trajet && A.client && A.priseEnCharge, "course à J+3 listée avec trajet, client et prise en charge");
+  assert.ok(!l.some((c) => c.ref === b.j.course.ref), "course à J+13 non listée");
 });
 
 await t("facture /documents : mode hors Stripe imposé et prérempli ; « paiement en ligne Stripe » refusé ; journal des encaissements", async () => {

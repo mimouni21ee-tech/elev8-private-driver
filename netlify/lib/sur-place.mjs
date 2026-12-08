@@ -205,10 +205,12 @@ export async function lire({ ref, now = P.now() }) {
   if (!p || !p.surPlace) return { erreur: [404, "Course introuvable."] };
   return { course: await fiche(p, now) };
 }
-/* Courses saisies aujourd'hui et hier (heure de Paris), les plus récentes d'abord */
+/* Courses dont la prise en charge tombe d'hier à J+7 (heure de Paris) :
+   à venir d'abord (la plus proche en tête, pour les rappels de la veille), puis les passées (la plus récente en tête) */
 export async function listerJour({ now = P.now() } = {}) {
   const st = magasin();
-  const jours = [maintenantParis(now).date, maintenantParis(now - 86400_000).date].map((d) => d.replace(/-/g, ""));
+  const jours = [];
+  for (let k = -1; k <= 7; k++) jours.push(maintenantParis(now + k * 86400_000).date.replace(/-/g, ""));
   const out = [];
   for (const j of jours) {
     const { blobs } = await st.list({ prefix: "surplace/" + j + "/" });
@@ -218,5 +220,8 @@ export async function listerJour({ now = P.now() } = {}) {
       if (p) out.push(await fiche(p, now));
     }
   }
-  return out.sort((a, b) => String(b.reservationLe).localeCompare(String(a.reservationLe))).slice(0, 40);
+  const t = (c) => Date.parse(c.priseEnCharge || c.reservationLe) || 0, seuil = now - 3 * 3600_000;
+  const aVenir = out.filter((c) => t(c) >= seuil).sort((a, b) => t(a) - t(b));
+  const passees = out.filter((c) => t(c) < seuil).sort((a, b) => t(b) - t(a));
+  return aVenir.concat(passees).slice(0, 60);
 }

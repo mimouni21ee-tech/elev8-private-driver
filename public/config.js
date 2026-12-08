@@ -34,6 +34,15 @@ window.SITE_CONFIG = {
     disponibilite: "Sur réservation"
   },
 
+  /* ---------- SMS prêts à envoyer depuis l'espace chauffeur (/chauffeur) ----------
+     Boutons « Confirmation », « Rappel » et « Demander un avis » d'une course : le texte s'ouvre dans
+     l'appli Messages du téléphone, déjà rempli ; il ne reste qu'à appuyer sur Envoyer (SMS envoyé de votre numéro). */
+  messagesChauffeur: {
+    chauffeur: "David",
+    lienAvisGoogle: "https://g.page/r/CXpKEe5-hCVSEBM/review",   // fiche Google ELEV8 › « Demander des avis »
+    paiement: "Paiement à bord (carte ou espèces) ou en ligne :"
+  },
+
   /* ---------- Référencement (Google, partage de lien) ---------- */
   seo: {
     titre: "ELEV8 Private Driver — Chauffeur privé Genève, Côte d'Azur, Dijon",

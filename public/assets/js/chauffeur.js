@@ -195,6 +195,65 @@
   function texteSms(c) {
     return "ELEV8 Private Driver — course " + c.ref + " : " + eur(c.montant) + " TTC.\nPaiement sécurisé (Apple Pay ou carte) : " + lienComplet(c);
   }
+  /* ---------- SMS prêts à envoyer : confirmation, rappel de la veille, demande d'avis ---------- */
+  var MC = (window.SITE_CONFIG && window.SITE_CONFIG.messagesChauffeur) || {};
+  var CT = (window.SITE_CONFIG && window.SITE_CONFIG.contact) || {};
+  function jourFr(iso) { return new Date(iso).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", weekday: "long", day: "numeric", month: "long" }); }
+  function hFr(iso) { return heureFr(iso).replace(":", "h"); }
+  function cleJour(ms) { return new Date(ms).toLocaleDateString("fr-CA", { timeZone: "Europe/Paris" }); }
+  function quandFr(iso) {
+    var j = cleJour(Date.parse(iso));
+    if (j === cleJour(Date.now())) return "aujourd'hui";
+    if (j === cleJour(Date.now() + 864e5)) return "demain";
+    return "le " + jourFr(iso);
+  }
+  function voiture(c) {
+    var v = ((c.trajet && c.trajet.vehicule) || "").split(" — ")[0];
+    return /van/i.test(v) ? "Mercedes Classe V" : "Tesla Model Y";
+  }
+  function eurSms(m) { return Math.round(m * 100) % 100 ? eur(m) : String(Math.round(m)) + " €"; }
+  function lienSms(tel, texte) { return "sms:" + (tel || "") + "?&body=" + encodeURIComponent(texte); }
+  function texteConfirmation(c) {
+    var T = c.trajet || {}, C = c.client || {}, n = +T.passagers || 1;
+    var l = [
+      "Bonjour " + ([C.prenom, C.nom].filter(Boolean).join(" ") || "") + ",",
+      "Votre trajet avec ELEV8 Private Driver est confirmé.",
+      "",
+      "Date : " + jourFr(c.priseEnCharge) + " à " + hFr(c.priseEnCharge),
+      "Prise en charge : " + (T.depart || ""),
+      "Dépose : " + (T.destination || ""),
+      n + " passager" + (n > 1 ? "s" : "") + " · " + voiture(c),
+      "Prix fixe : " + eurSms(c.montant) + " TTC"
+    ];
+    if (["en_attente", "expire"].indexOf(c.statut) >= 0 && c.lien) l.push((MC.paiement || "Paiement à bord ou en ligne :") + " " + lienComplet(c));
+    l.push("", "Votre chauffeur : " + (MC.chauffeur || "David") + " · " + (CT.telephoneAffiche || ""), "Réf. " + c.ref, "Merci de votre confiance.");
+    return l.join("\n");
+  }
+  function texteRappel(c) {
+    var T = c.trajet || {}, C = c.client || {};
+    return "Bonjour " + (C.prenom || C.nom || "") + ", petit rappel de votre trajet ELEV8 " + quandFr(c.priseEnCharge) + " à " + hFr(c.priseEnCharge) + " : " +
+      (T.depart || "") + " → " + (T.destination || "") + ". " + (MC.chauffeur || "David") + " vous attendra à l'heure prévue (" + voiture(c) + " noire). " +
+      "Une question ? " + (CT.telephoneAffiche || "") + ". Réf. " + c.ref;
+  }
+  function texteAvis(c) {
+    var C = c.client || {};
+    return "Merci " + (C.prenom || C.nom || "") + " d'avoir voyagé avec ELEV8 Private Driver ! Si le trajet vous a plu, votre avis nous aide beaucoup (1 minute) : " +
+      (MC.lienAvisGoogle || "") + "\n" + (MC.chauffeur || "David");
+  }
+  function rendreMessages(c) {
+    var annule = ["annule", "remplace"].indexOf(c.statut) >= 0 || c.etape === "annulee";
+    $("#cMessages").hidden = annule || !c.trajet;
+    if ($("#cMessages").hidden) return;
+    var tel = (c.client && c.client.telephone) || "", fini = c.etape === "realisee", aVenir = Date.parse(c.priseEnCharge) > Date.now();
+    $("#cSmsConfirm").href = lienSms(tel, texteConfirmation(c));
+    $("#cSmsRappel").href = lienSms(tel, texteRappel(c));
+    $("#cSmsAvis").href = lienSms(tel, texteAvis(c));
+    $("#cSmsConfirm").hidden = fini;
+    $("#cSmsRappel").hidden = fini || !aVenir;
+    $("#cSmsAvis").hidden = !MC.lienAvisGoogle;
+    $("#cMessagesInfo").textContent = tel ? "" : "Pas de numéro client enregistré : choisissez le destinataire dans Messages.";
+  }
+
   function chip(c) {
     if (c.etape === "realisee") return ["Terminée", "ok"];
     if (PAYE.indexOf(c.statut) >= 0) return ["Payée", "ok"];
@@ -222,6 +281,7 @@
     $("#cJustif").textContent = "Réservation enregistrée le " + dateHeureFr(c.reservationLe) + " — prise en charge " + dateHeureFr(c.priseEnCharge) +
       (c.ajustement ? " — prix ajusté (grille " + (c.ajustement.de != null ? eur(c.ajustement.de) : "—") + ") : " + c.ajustement.motif : "");
 
+    rendreMessages(c);
     var aPayer = ["en_attente", "expire"].indexOf(c.statut) >= 0, paye = PAYE.indexOf(c.statut) >= 0;
     $("#cPayer").hidden = !(c.statut === "en_attente" || c.statut === "en_cours");
     $("#cAutre").hidden = !aPayer;
@@ -337,10 +397,10 @@
         var k = chip(c), T = c.trajet || {}, C = c.client || {};
         return '<button type="button" class="ch-item" data-i="' + i + '"><span class="ch-item__haut"><span class="ch-item__prix">' + esc(eur(c.montant)) + '</span><span class="ch-chip ch-chip--' + k[1] + '">' + esc(k[0]) + "</span></span>" +
           '<span class="ch-item__trajet">' + esc((T.depart || "") + " → " + (T.destination || "")) + "</span>" +
-          '<span class="ch-item__bas">' + esc([heureFr(c.reservationLe), c.ref, [C.prenom, C.nom].filter(Boolean).join(" "), c.horsStripe ? libelleMoyen(c.horsStripe.moyen) : (c.enLigne ? "en ligne" : ""), c.apporteur].filter(Boolean).join(" · ")) + "</span></button>";
+          '<span class="ch-item__bas">' + esc([(c.priseEnCharge ? quandFr(c.priseEnCharge).replace(/^le /, "") + " " + hFr(c.priseEnCharge) : heureFr(c.reservationLe)), c.ref, [C.prenom, C.nom].filter(Boolean).join(" "), c.horsStripe ? libelleMoyen(c.horsStripe.moyen) : (c.enLigne ? "en ligne" : ""), c.apporteur].filter(Boolean).join(" · ")) + "</span></button>";
       }).join("");
       var total = l.filter(function (c) { return PAYE.indexOf(c.statut) >= 0; }).reduce(function (a, c) { return a + c.montant; }, 0);
-      if (total) $("#liste").insertAdjacentHTML("afterbegin", '<p class="ch-muted">Encaissé (aujourd\'hui et hier) : <b>' + esc(eur(total)) + "</b></p>");
+      if (total) $("#liste").insertAdjacentHTML("afterbegin", '<p class="ch-muted">Encaissé (courses d\'hier à J+7) : <b>' + esc(eur(total)) + "</b></p>");
       $("#liste").onclick = function (e) { var b = e.target.closest(".ch-item"); if (b) afficherCourse(l[+b.getAttribute("data-i")]); };
     });
   }
