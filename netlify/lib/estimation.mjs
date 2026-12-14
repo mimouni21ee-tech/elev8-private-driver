@@ -27,6 +27,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import TARIF from "./grille/dijon-tarif.cjs";
 import CONFIG from "./grille/dijon-config.cjs";
+import { lieuDeTexte } from "./lieux.mjs";
 
 const G = CONFIG.tarifs, ZONE = G.trajets.horsCharge.zoneReference;
 const TIMEOUT_MS = 4000, CACHE_MS = 6 * 3600_000, VALIDITE_JETON_MS = 24 * 3600_000;
@@ -133,6 +134,8 @@ export async function photonGeocode(q) {
   return c && isFinite(c[1]) && isFinite(c[0]) ? { lat: +c[1], lon: +c[0] } : null;
 }
 export async function geocodeLibre(q) {
+  const connu = lieuDeTexte(q);                       // aéroports et grandes gares (dont Genève, hors France)
+  if (connu) return { lat: connu.lat, lon: connu.lon };
   // Saisie commençant par un numéro : adresse postale (IGN d'abord) ; sinon lieu nommé (Photon d'abord)
   const ordre = /^\s*\d/.test(q) ? [ignGeocode, photonGeocode] : [photonGeocode, ignGeocode];
   for (const f of ordre) { try { const p = await f(q); if (p) return p; } catch { /* service suivant */ } }

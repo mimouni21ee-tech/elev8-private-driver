@@ -132,7 +132,8 @@
       $("#blocPrix").hidden = false; $("#blocClient").hidden = false;
       if (e.statut === "estimation") {
         $("#prixGrille").textContent = eur(e.montant);
-        $("#prixDetail").textContent = [e.distanceKm ? String(e.distanceKm).replace(".", ",") + " km" : "", e.dureeMin ? "≈ " + e.dureeMin + " min" : "", (e.vehicule || "").split(" — ")[0]].filter(Boolean).join(" · ");
+        $("#prixDetail").textContent = e.forfait ? e.libelleForfait + " · péages compris · " + (e.vehicule || "").split(" — ")[0]
+          : [e.distanceKm ? String(e.distanceKm).replace(".", ",") + " km" : "", e.dureeMin ? "≈ " + e.dureeMin + " min" : "", (e.vehicule || "").split(" — ")[0]].filter(Boolean).join(" · ");
         $("#montant").value = String(e.montant.toFixed(2)).replace(".", ",");
       } else {
         $("#prixGrille").textContent = "Prix libre";

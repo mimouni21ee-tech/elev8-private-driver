@@ -16,8 +16,10 @@
 import { stripeActif, expirerSession, lireSession } from "./stripe.mjs";
 import { magasin, parRef, creer, modifier, resume, appliquerSession, instantParis, deps as P } from "./paiements.mjs";
 import { magasin as magasinDemandes, enregistrer, chargerParId } from "./demandes.mjs";
-import { estimer as estimerGrille, LIBELLE_CATEGORIE } from "./estimation.mjs";
+import { estimer as estimerGrille, LIBELLE_CATEGORIE, categorie, geocodeLibre } from "./estimation.mjs";
+import { forfaitAeroport, deps as depsForfaits } from "./forfaits.mjs";
 import { libelleCourse, descriptionCourse, confirmerRealisation } from "./actions-paiement.mjs";
+if (!depsForfaits.geocode) depsForfaits.geocode = (t) => geocodeLibre(t);
 
 export const deps = { fetch: (...a) => fetch(...a), reverse: null };
 export const MOYENS = ["carte bancaire (Tap to Pay Indy)", "carte bancaire (TPE)", "espèces"];
@@ -56,6 +58,13 @@ export function lireCourse(b, now = P.now()) {
 
 /* Prix de la grille (le même que sur le site). Ne lève pas : renvoie { erreur } si impossible. */
 export async function prixGrille(e) {
+  // Forfait aéroport (Dijon et agglomération ↔ Dole, Lyon, Genève, Paris) : prioritaire sur le prix au km
+  try {
+    const t0 = /^\d{4}-\d{2}-\d{2}$/.test(e.date) && /^\d{2}:\d{2}$/.test(e.heure) ? instantParis(e.date, e.heure) : NaN;
+    const f = t0 >= P.now() - 3600_000 && t0 <= P.now() + 366 * 86400_000 ? await forfaitAeroport({ ...e, categorie: categorie(e.vehicule, e.passagers) }) : null;
+    if (f) return { statut: "estimation", motif: "forfait", forfait: f.aeroport, montant: f.montant, distanceKm: null, dureeMin: null,
+      lignes: [{ libelle: f.libelle, montant: f.montant, detail: "forfait, péages compris" }], categorie: categorie(e.vehicule, e.passagers), vehicule: e.vehicule, libelleForfait: f.libelle };
+  } catch { /* pas de forfait : grille au km */ }
   try {
     const r = await estimerGrille({ prestation: "Course sur place", depart: e.depart, destination: e.destination, date: e.date, heure: e.heure, vehicule: e.vehicule, passagers: e.passagers });
     return { statut: r.statut, motif: r.motif || null, montant: r.statut === "estimation" ? r.montant : null, distanceKm: r.distanceKm ?? null, dureeMin: r.dureeMin ?? null, lignes: r.lignes || [], categorie: r.categorie, vehicule: r.vehicule };

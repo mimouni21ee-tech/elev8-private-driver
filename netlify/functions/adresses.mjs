@@ -30,6 +30,8 @@
    Aucune donnée n'est enregistrée ni écrite dans les journaux (logs).
    ========================================================================== */
 
+import { suggestions as lieuxConnus } from "../lib/lieux.mjs";
+
 export const config = { path: "/adresses" };
 
 const MIN_LEN = 3, MAX_LEN = 120, MAX_RESULTS = 6, TIMEOUT_MS = 2500;
@@ -254,6 +256,12 @@ export default async (req, context) => {
   if (!res && mode !== "google") {
     try { res = { ok: true, p: "libre", s: await searchFree(q) }; }
     catch { res = null; }
+  }
+  // Aéroports et grandes gares connus (dont Genève, en Suisse) : toujours en tête de liste
+  const connus = lieuxConnus(q);
+  if (connus.length) {
+    const vus = new Set(connus.map((x) => x.v.toLowerCase()));
+    res = { ok: true, p: res ? res.p : "libre", s: connus.concat(((res && res.s) || []).filter((x) => !vus.has(String(x.v).toLowerCase()))).slice(0, MAX_RESULTS) };
   }
   if (!res) return json(502, { ok: false });
   cacheSet(ck, res);
