@@ -78,8 +78,11 @@
   function vehicule() { return document.querySelector('input[name="vehicule"]:checked').value; }
   function trajet() {
     return { depart: $("#f-from").value.trim(), destination: $("#f-to").value.trim(), vehicule: vehicule(), passagers: $("#passagers").value,
-      quand: quand(), date: $("#date").value, heure: $("#heure").value };
+      quand: quand(), date: $("#date").value, heure: $("#heure").value,
+      trajet: choix("trajetType") || "simple", periode: choix("periode") || "jour", attenteMin: attente() };
   }
+  function choix(nom) { var r = document.querySelector('input[name="' + nom + '"]:checked'); return r ? r.value : ""; }
+  function attente() { var a = parseInt($("#attenteAutre").value, 10); return a > 0 ? Math.min(a, 1440) : (parseInt(choix("attente"), 10) || 0); }
   document.querySelectorAll('input[name="quand"]').forEach(function (r) {
     r.addEventListener("change", function () {
       var tard = quand() === "plus_tard";
@@ -95,6 +98,7 @@
   ["#f-from", "#f-to", "#passagers", "#date", "#heure"].forEach(function (s) { $(s).addEventListener("change", invaliderPrix); });
   document.querySelectorAll('input[name="vehicule"]').forEach(function (r) { r.addEventListener("change", invaliderPrix); });
   function invaliderPrix() {
+    etat.periodeManuelle = false;
     if (!etat.estimation) return;
     etat.estimation = null;
     $("#prixGrille").textContent = "—"; $("#prixDetail").textContent = "Trajet modifié : recalculez le prix.";
@@ -119,10 +123,47 @@
     }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 });
   });
 
-  // Prix de la grille
+  // Prix taxi réglementé : km de l'itinéraire (serveur), puis recalcul instantané à chaque touche
+  function r2(x) { return Math.round(x * 100) / 100; }
+  function calculTaxi(e) {
+    var T = e.taxi.tarifs, ar = choix("trajetType") === "ar", nuit = choix("periode") === "nuit";
+    var lettre = ar ? (nuit ? "B" : "A") : (nuit ? "D" : "C");
+    var km = Math.round((ar ? 2 : 1) * e.distanceKm * 10) / 10, att = attente();
+    var lignes = [["Prise en charge", T.priseEnCharge], [String(km).replace(".", ",") + " km × " + eur(T.km[lettre]) + " (tarif " + lettre + ")", r2(km * T.km[lettre])]];
+    if (att) lignes.push(["Attente " + (att >= 60 ? Math.floor(att / 60) + " h" + (att % 60 ? " " + ("0" + att % 60).slice(-2) : "") : att + " min") + " × " + eur(T.attenteHeure) + "/h", r2(att / 60 * T.attenteHeure)]);
+    var brut = r2(lignes.reduce(function (s, l) { return s + l[1]; }, 0));
+    return { montant: Math.max(T.minimum, Math.round(brut)), brut: brut, lignes: lignes, lettre: lettre, km: km };
+  }
+  function afficherTaxi() {
+    var e = etat.estimation;
+    if (!e || e.statut !== "estimation" || !e.taxi) return;
+    var x = calculTaxi(e);
+    e.montant = x.montant;
+    $("#prixGrille").textContent = eur(x.montant);
+    $("#prixLignes").innerHTML = x.lignes.map(function (l) { return "<li><span>" + esc(l[0]) + "</span><b>" + eur(l[1]) + "</b></li>"; }).join("") +
+      (x.montant !== x.brut ? '<li class="ch-detail__arrondi"><span>Arrondi à l\'euro</span><b>' + eur(x.brut) + " → " + eur(x.montant) + "</b></li>" : "");
+    var auto = e.taxi.periodeAuto === "nuit" ? "nuit (" + ({ nuit: "19 h – 7 h", dimanche: "dimanche", ferie: "jour férié" }[e.taxi.motifPeriode] || "nuit") + ")" : "jour";
+    $("#prixDetail").textContent = String(e.distanceKm).replace(".", ",") + " km aller" + (e.dureeMin ? " · ≈ " + e.dureeMin + " min" : "") + " · tarif automatique : " + auto;
+    $("#montant").value = String(x.montant) + ",00";
+    $("#motif").value = "";
+    majMotif();
+  }
+  ["trajetType", "periode", "attente"].forEach(function (nom) {
+    document.querySelectorAll('input[name="' + nom + '"]').forEach(function (r) {
+      r.addEventListener("change", function () {
+        if (nom === "periode") etat.periodeManuelle = true;
+        if (nom === "attente") $("#attenteAutre").value = "";
+        afficherTaxi();
+      });
+    });
+  });
+  $("#attenteAutre").addEventListener("input", afficherTaxi);
+  function cocher(nom, v) { var r = document.querySelector('input[name="' + nom + '"][value="' + v + '"]'); if (r) r.checked = true; }
+
   $("#btnPrix").addEventListener("click", function () {
     var t = trajet(), b = this;
     if (t.depart.length < 3 || t.destination.length < 3) { msg($("#prixMsg"), "Indiquez la prise en charge et la destination."); return; }
+    if (!etat.periodeManuelle) t.periode = "auto";
     occupe(b, true); msg($("#prixMsg"), "Calcul du prix…", true);
     api("estimer", t).then(function (j) {
       occupe(b, false);
@@ -130,17 +171,15 @@
       msg($("#prixMsg"), "");
       var e = etat.estimation = j.estimation;
       $("#blocPrix").hidden = false; $("#blocClient").hidden = false;
-      if (e.statut === "estimation") {
-        $("#prixGrille").textContent = eur(e.montant);
-        $("#prixDetail").textContent = e.forfait ? e.libelleForfait + " · péages compris · " + (e.vehicule || "").split(" — ")[0]
-          : [e.distanceKm ? String(e.distanceKm).replace(".", ",") + " km" : "", e.dureeMin ? "≈ " + e.dureeMin + " min" : "", (e.vehicule || "").split(" — ")[0]].filter(Boolean).join(" · ");
-        $("#montant").value = String(e.montant.toFixed(2)).replace(".", ",");
+      if (e.statut === "estimation" && e.taxi) {
+        if (!etat.periodeManuelle) cocher("periode", e.taxi.periodeAuto);
+        afficherTaxi();
       } else {
-        $("#prixGrille").textContent = "Prix libre";
+        $("#prixGrille").textContent = "Prix libre"; $("#prixLignes").innerHTML = "";
         $("#prixDetail").textContent = e.message || "Fixez le prix avec le client.";
         $("#montant").value = "";
+        majMotif();
       }
-      majMotif();
       $("#blocPrix").scrollIntoView({ behavior: "smooth", block: "start" });
     });
   });
@@ -151,18 +190,6 @@
   }
   $("#montant").addEventListener("input", majMotif);
 
-  // Calcul au kilomètre (tarif ELEV8 : prix au km + heure d'attente) → prix convenu + motif
-  var TK = (window.SITE_CONFIG && window.SITE_CONFIG.tarifKm) || { km: 2.28, attenteH: 28 };
-  $("#calcTarifs").textContent = eur(TK.km) + " / km · " + eur(TK.attenteH) + " / heure d'attente";
-  $("#calcAppliquer").addEventListener("click", function () {
-    var km = num($("#calcKmV").value), h = num($("#calcH").value) || 0;
-    if (!(km > 0)) { $("#calcKmV").classList.add("is-bad"); return; }
-    $("#calcKmV").classList.remove("is-bad");
-    var m = Math.round(km * TK.km + h * TK.attenteH);                 // arrondi à l'euro (221,80 → 222)
-    $("#montant").value = m.toFixed(2).replace(".", ",");
-    $("#motif").value = "Tarif km : " + String(km).replace(".", ",") + " km × " + eur(TK.km) + (h ? " + " + String(h).replace(".", ",") + " h d'attente × " + eur(TK.attenteH) : "");
-    majMotif();
-  });
 
   // Apporteurs déjà utilisés (mémorisés sur ce téléphone)
   function apporteurs() { try { return JSON.parse(lireLocal(CLE_APP) || "[]"); } catch (e) { return []; } }
@@ -200,7 +227,8 @@
   function viderSaisie() {
     $("#saisie").reset(); etat.estimation = null;
     $("#blocPrix").hidden = true; $("#blocClient").hidden = true; $("#blocPlusTard").hidden = true; $("#blocMotif").hidden = true;
-    $("#prixGrille").textContent = "—"; $("#prixDetail").textContent = "";
+    $("#prixGrille").textContent = "—"; $("#prixDetail").textContent = ""; $("#prixLignes").innerHTML = "";
+    etat.periodeManuelle = false;
   }
 
   /* ---------- Course : paiement et suivi ---------- */

@@ -16,11 +16,10 @@
 import { stripeActif, expirerSession, lireSession } from "./stripe.mjs";
 import { magasin, parRef, creer, modifier, resume, appliquerSession, instantParis, deps as P } from "./paiements.mjs";
 import { magasin as magasinDemandes, enregistrer, chargerParId } from "./demandes.mjs";
-import { estimer as estimerGrille, LIBELLE_CATEGORIE, categorie, geocodeLibre } from "./estimation.mjs";
-import { forfaitAeroport, deps as depsForfaits } from "./forfaits.mjs";
+import { LIBELLE_CATEGORIE, categorie } from "./estimation.mjs";
+import { prixTaxi, periodeTaxi, distanceRoute, TAXI } from "./tarif-taxi.mjs";
 import { libelleCourse, descriptionCourse, confirmerRealisation } from "./actions-paiement.mjs";
 import { resumePartenaire, MOYEN_ESPECES_PARTENAIRE } from "./partenaires.mjs";
-if (!depsForfaits.geocode) depsForfaits.geocode = (t) => geocodeLibre(t);
 
 export const deps = { fetch: (...a) => fetch(...a), reverse: null };
 export const MOYENS = ["carte bancaire (Tap to Pay Indy)", "carte bancaire (TPE)", "espèces"];
@@ -53,22 +52,32 @@ export function lireCourse(b, now = P.now()) {
   return {
     depart: s(b && b.depart, 200), destination: s(b && b.destination, 200),
     vehicule: vehiculeDe(b && b.vehicule), passagers: Math.max(1, Math.min(8, parseInt(b && b.passagers, 10) || 1)),
-    date: plusTard ? s(b.date, 10) : m.date, heure: plusTard ? s(b.heure, 5) : m.heure
+    date: plusTard ? s(b.date, 10) : m.date, heure: plusTard ? s(b.heure, 5) : m.heure,
+    trajet: b && b.trajet === "ar" ? "ar" : "simple",
+    periode: b && (b.periode === "jour" || b.periode === "nuit") ? b.periode : "auto",
+    attenteMin: Math.max(0, Math.min(1440, Math.round(Number(b && b.attenteMin) || 0)))
   };
 }
 
-/* Prix de la grille (le même que sur le site). Ne lève pas : renvoie { erreur } si impossible. */
+/* Prix de référence : tarif TAXI RÉGLEMENTÉ de la Côte-d'Or (lib/tarif-taxi.mjs), calculé par le serveur
+   à partir de la distance de l'itinéraire, du type de trajet (aller simple / aller-retour), de la période
+   (jour / nuit-dimanche-férié, automatique sauf choix contraire) et de l'attente.
+   Les forfaits aéroport ne s'appliquent plus automatiquement ici : le dirigeant saisit son prix (motif demandé).
+   Ne lève pas : renvoie { erreur } si impossible. */
 export async function prixGrille(e) {
-  // Forfait aéroport (Dijon et agglomération ↔ Dole, Lyon, Genève, Paris) : prioritaire sur le prix au km
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(e.date) || !/^\d{2}:\d{2}$/.test(e.heure)) return { erreur: "horaire" };
+  const t0 = instantParis(e.date, e.heure);
+  if (!Number.isFinite(t0)) return { erreur: "horaire" };
+  if (t0 < P.now() - 3600_000) return { erreur: "passe" };
+  if (e.depart.trim().toLowerCase() === e.destination.trim().toLowerCase()) return { erreur: "identiques" };
   try {
-    const t0 = /^\d{4}-\d{2}-\d{2}$/.test(e.date) && /^\d{2}:\d{2}$/.test(e.heure) ? instantParis(e.date, e.heure) : NaN;
-    const f = t0 >= P.now() - 3600_000 && t0 <= P.now() + 366 * 86400_000 ? await forfaitAeroport({ ...e, categorie: categorie(e.vehicule, e.passagers) }) : null;
-    if (f) return { statut: "estimation", motif: "forfait", forfait: f.aeroport, montant: f.montant, distanceKm: null, dureeMin: null,
-      lignes: [{ libelle: f.libelle, montant: f.montant, detail: "forfait, péages compris" }], categorie: categorie(e.vehicule, e.passagers), vehicule: e.vehicule, libelleForfait: f.libelle };
-  } catch { /* pas de forfait : grille au km */ }
-  try {
-    const r = await estimerGrille({ prestation: "Course sur place", depart: e.depart, destination: e.destination, date: e.date, heure: e.heure, vehicule: e.vehicule, passagers: e.passagers });
-    return { statut: r.statut, motif: r.motif || null, montant: r.statut === "estimation" ? r.montant : null, distanceKm: r.distanceKm ?? null, dureeMin: r.dureeMin ?? null, lignes: r.lignes || [], categorie: r.categorie, vehicule: r.vehicule };
+    const d = await distanceRoute(e.depart, e.destination);
+    const auto = periodeTaxi(e.date, e.heure);
+    const periode = e.periode === "jour" || e.periode === "nuit" ? e.periode : auto.periode;
+    const x = prixTaxi({ distanceKm: d.distanceKm, trajet: e.trajet, periode, attenteMin: e.attenteMin });
+    return { statut: "estimation", motif: "taxi", montant: x.montant, distanceKm: d.distanceKm, dureeMin: d.dureeMin, lignes: x.lignes,
+      categorie: categorie(e.vehicule, e.passagers), vehicule: e.vehicule,
+      taxi: { trajet: x.trajet, periode: x.periode, periodeAuto: auto.periode, motifPeriode: auto.motif, ferie: auto.ferie, attenteMin: x.attenteMin, km: x.km, lettre: x.lettre, brut: x.brut, resume: x.resume, tarifs: TAXI } };
   } catch (x) {
     return { erreur: (x && x.code) || "indisponible" };
   }
@@ -128,13 +137,14 @@ export async function creerCourse(b, { origine, now = P.now() } = {}) {
 
   const apporteur = s(b && b.apporteur, 80);
   const ref = nouvelleRef(now);
-  const surPlace = { apporteur, saisieLe: new Date(now).toISOString(), prixGrille: grille, statutGrille: g.erreur ? "indisponible" : g.statut, motifGrille: g.motif || g.erreur || null,
+  const surPlace = { apporteur, saisieLe: new Date(now).toISOString(), prixGrille: grille,
+    taxi: g.taxi ? { resume: g.taxi.resume, trajet: g.taxi.trajet, periode: g.taxi.periode, attenteMin: g.taxi.attenteMin, km: g.taxi.km, lettre: g.taxi.lettre, lignes: g.lignes } : null, statutGrille: g.erreur ? "indisponible" : g.statut, motifGrille: g.motif || g.erreur || null,
     ajustement: grille != null && Math.abs(grille - montant) >= 0.005 ? { de: grille, a: montant, motif } : (grille == null && motif ? { de: null, a: montant, motif } : null) };
   const d = { prestation: "Course sur place", date: e.date, heure: e.heure, depart: e.depart, destination: e.destination, vehicule: e.vehicule,
     passagers: e.passagers, prenom: client.prenom, nom: client.nom, email: client.email, telephone: client.telephone || "",
     precisions: apporteur ? "Apporteur : " + apporteur : "", origine: { libelle: "Course sur place (saisie chauffeur)" }, surPlace };
   const est = { statut: "estimation", montant, distanceKm: g.distanceKm ?? null, dureeMin: g.dureeMin ?? null, vehicule: e.vehicule,
-    lignes: [{ libelle: "Course " + (e.vehicule.split(" — ")[0]) + (g.distanceKm ? " (" + String(g.distanceKm).replace(".", ",") + " km)" : ""), montant, detail: surPlace.ajustement ? "prix convenu avec le client" : "" }] };
+    lignes: [{ libelle: "Course " + (e.vehicule.split(" — ")[0]) + (g.distanceKm ? " (" + String(g.distanceKm).replace(".", ",") + " km" + (e.trajet === "ar" ? ", aller-retour" : "") + ")" : ""), montant, detail: surPlace.ajustement ? "prix convenu avec le client" : (g.taxi ? "tarif taxi réglementé " + g.taxi.lettre : "") }] };
   const idDemande = await enregistrer(magasinDemandes(), { ref, d, est, now });
   const D = { ref, prestation: { date: e.date, heure: e.heure, vehicule: e.vehicule } };
   const st = magasin();
@@ -209,6 +219,7 @@ export async function fiche(p, now = P.now()) {
     trajet: D ? { depart: D.prestation.depart, destination: D.prestation.destination, vehicule: D.prestation.vehicule, passagers: D.prestation.passagers,
       distanceKm: D.estimation && D.estimation.distanceKm } : null,
     ajustement: D && D.surPlace ? D.surPlace.ajustement : null, prixGrille: D && D.surPlace ? D.surPlace.prixGrille : null,
+    taxi: D && D.surPlace ? D.surPlace.taxi || null : null,
     partenaire: resumePartenaire(p) };
 }
 export async function lire({ ref, now = P.now() }) {

@@ -17,7 +17,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,400;6..96,500&family=Jost:wght@300;400;500&family=Inter:wght@200;300;400;500&display=swap">
-<link rel="stylesheet" href="/assets/css/chauffeur.css?v=20261217a">
+<link rel="stylesheet" href="/assets/css/chauffeur.css?v=20261217b">
 </head>
 <body>
 <!-- Espace chauffeur ELEV8 (non référencé) : courses saisies sur place, prix de la grille,
@@ -85,20 +85,31 @@
       </div>
 
       <div class="ch-card ch-stack" id="blocPrix" hidden>
-        <p class="ch-lab">Prix de la grille</p>
+        <p class="ch-lab">Prix taxi réglementé (Côte-d'Or)</p>
         <p class="ch-prix" id="prixGrille">—</p>
-        <p class="ch-muted" id="prixDetail"></p>
+        <div class="ch-seg" role="radiogroup" aria-label="Type de trajet">
+          <label><input type="radio" name="trajetType" value="simple" checked><span>Aller simple</span></label>
+          <label><input type="radio" name="trajetType" value="ar"><span>Aller-retour</span></label>
+        </div>
+        <div class="ch-seg" role="radiogroup" aria-label="Tarif">
+          <label><input type="radio" name="periode" value="jour" checked><span>Jour</span></label>
+          <label><input type="radio" name="periode" value="nuit"><span>Nuit · dim. · férié</span></label>
+        </div>
+        <div class="ch-attente" role="radiogroup" aria-label="Attente">
+          <span class="ch-lab">Attente</span>
+          <div class="ch-seg ch-seg--chips">
+            <label><input type="radio" name="attente" value="0" checked><span>Aucune</span></label>
+            <label><input type="radio" name="attente" value="15"><span>15 min</span></label>
+            <label><input type="radio" name="attente" value="30"><span>30 min</span></label>
+            <label><input type="radio" name="attente" value="60"><span>1 h</span></label>
+            <label><input type="radio" name="attente" value="120"><span>2 h</span></label>
+          </div>
+          <label class="ch-field ch-field--court"><span class="ch-lab">Autre durée (minutes)</span><input id="attenteAutre" inputmode="numeric" placeholder="ex. 45"></label>
+        </div>
+        <ul class="ch-detail" id="prixLignes"></ul>
+        <p class="ch-muted ch-petit" id="prixDetail"></p>
         <label class="ch-field"><span class="ch-lab">Prix convenu avec le client (€ TTC)</span>
           <input id="montant" inputmode="decimal" placeholder="20,00"></label>
-        <details class="ch-calc" id="calcKm">
-          <summary>Calculer au kilomètre (tarif ELEV8)</summary>
-          <div class="ch-row ch-row--2">
-            <label class="ch-field"><span class="ch-lab">Km au total (aller-retour compris)</span><input id="calcKmV" inputmode="decimal" placeholder="85"></label>
-            <label class="ch-field"><span class="ch-lab">Attente (heures)</span><input id="calcH" inputmode="decimal" placeholder="0"></label>
-          </div>
-          <p class="ch-muted ch-petit" id="calcTarifs"></p>
-          <button type="button" class="ch-btn" id="calcAppliquer">Appliquer ce prix</button>
-        </details>
         <label class="ch-field" id="blocMotif" hidden><span class="ch-lab">Motif de l'ajustement</span>
           <input id="motif" maxlength="160" placeholder="ex. attente, bagages, geste commercial"></label>
       </div>
@@ -290,6 +301,6 @@
 <script src="/config.js?v=20261208b"></script>
 <script src="/assets/js/qrcode.min.js?v=1.4.4"></script>
 <script src="/assets/js/adresses.js"></script>
-<script src="/assets/js/chauffeur.js?v=20261217a"></script>
+<script src="/assets/js/chauffeur.js?v=20261217b"></script>
 </body>
 </html>

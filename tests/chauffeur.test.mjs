@@ -126,7 +126,7 @@ async function evenement(type, objet) {
 const ouvrir = async (lien) => { const r = await payer(new Request(ORIGINE + lien), { params: { jeton: lien.split("/").pop() } }); return { status: r.status, loc: r.headers.get("location") }; };
 const dossier = (ref) => PAI.parRef(PAI.magasin(), ref);
 const course = (extra = {}) => ({ action: "creer", depart: "Grand Hôtel La Cloche, 14 Place Darcy, 21000 Dijon", destination: "BMW Hénin, 21000 Dijon", vehicule: "confort", passagers: 1,
-  montant: 20, client: { prenom: "Paul", nom: "Durand", telephone: "06 12 34 56 78" }, apporteur: "Voiturier La Cloche", ...extra });
+  montant: 22, client: { prenom: "Paul", nom: "Durand", telephone: "06 12 34 56 78" }, apporteur: "Voiturier La Cloche", ...extra });
 
 let JETON = null;
 /* ====================================================================== */
@@ -165,12 +165,32 @@ await t("Ma position : adresse retrouvée depuis le GPS ; position inconnue → 
   r = await ch({ action: "position", lat: "x", lon: 5 }); assert.equal(r.status, 404);
 });
 
-await t("prix : grille du site à l'heure actuelle (20 € minimum, puis au kilomètre) ; adresses manquantes refusées", async () => {
+await t("prix : tarif taxi réglementé Côte-d'Or (prise en charge + km × C/D/A/B + attente, arrondi à l'euro) ; adresses manquantes refusées", async () => {
+  // 8,3 km, mardi 13 h (jour), aller simple : 2,90 + 8,3 × 2,28 = 21,82 → 22 €
   let r = await ch({ action: "estimer", depart: "Grand Hôtel La Cloche, Dijon", destination: "BMW Hénin, Dijon", vehicule: "confort", passagers: 1 });
-  assert.equal(r.j.estimation.statut, "estimation"); assert.equal(r.j.estimation.montant, 20); assert.equal(r.j.estimation.distanceKm, 8.3);
-  routeKm = 30000;
-  r = await ch({ action: "estimer", depart: "Grand Hôtel La Cloche, Dijon", destination: "Beaune centre", vehicule: "confort", passagers: 1 });
-  assert.ok(r.j.estimation.montant > 20, "grille au kilomètre : " + r.j.estimation.montant);
+  assert.equal(r.j.estimation.statut, "estimation"); assert.equal(r.j.estimation.montant, 22); assert.equal(r.j.estimation.distanceKm, 8.3);
+  assert.equal(r.j.estimation.taxi.lettre, "C"); assert.equal(r.j.estimation.taxi.periode, "jour"); assert.equal(r.j.estimation.taxi.brut, 21.82);
+  // Dijon ↔ Beaune 42,5 km, aller-retour (client ramené) + 1 h d'attente : 2,90 + 85 × 1,14 + 28,54 = 128,34 → 128 €
+  routeKm = 42500;
+  r = await ch({ action: "estimer", depart: "Place Darcy, Dijon", destination: "Hôpital, Beaune", vehicule: "confort", passagers: 1, trajet: "ar", attenteMin: 60 });
+  assert.equal(r.j.estimation.montant, 128); assert.equal(r.j.estimation.taxi.lettre, "A"); assert.equal(r.j.estimation.taxi.km, 85); assert.equal(r.j.estimation.taxi.brut, 128.34);
+  // même trajet en aller simple (retour à vide) : 2,90 + 42,5 × 2,28 = 99,80 → 100 €
+  r = await ch({ action: "estimer", depart: "Place Darcy, Dijon", destination: "Hôpital, Beaune", vehicule: "confort", passagers: 1 });
+  assert.equal(r.j.estimation.montant, 100);
+  // nuit choisie à la main : aller simple D (3,42) ; aller-retour B (1,71)
+  r = await ch({ action: "estimer", depart: "Place Darcy, Dijon", destination: "Hôpital, Beaune", periode: "nuit" });
+  assert.equal(r.j.estimation.taxi.lettre, "D"); assert.equal(r.j.estimation.montant, Math.round(2.9 + 42.5 * 3.42));
+  r = await ch({ action: "estimer", depart: "Place Darcy, Dijon", destination: "Hôpital, Beaune", periode: "nuit", trajet: "ar", attenteMin: 30 });
+  assert.equal(r.j.estimation.taxi.lettre, "B"); assert.equal(r.j.estimation.montant, Math.round(2.9 + 85 * 1.71 + 14.27));
+  // dimanche → nuit automatiquement ; 22 h → nuit
+  r = await ch({ action: "estimer", depart: "Place Darcy, Dijon", destination: "Hôpital, Beaune", quand: "plus_tard", date: "2026-11-22", heure: "10:00" });
+  assert.equal(r.j.estimation.taxi.periode, "nuit"); assert.equal(r.j.estimation.taxi.motifPeriode, "dimanche");
+  r = await ch({ action: "estimer", depart: "Place Darcy, Dijon", destination: "Hôpital, Beaune", quand: "plus_tard", date: "2026-11-18", heure: "22:00" });
+  assert.equal(r.j.estimation.taxi.lettre, "D");
+  // minimum de perception 8 €
+  routeKm = 1500;
+  r = await ch({ action: "estimer", depart: "Place Darcy, Dijon", destination: "Gare, Dijon" });
+  assert.equal(r.j.estimation.montant, 8);
   routeKm = 8300;
   r = await ch({ action: "estimer", depart: "", destination: "x" }); assert.equal(r.status, 422);
 });
@@ -181,8 +201,8 @@ await t("validation : réservation horodatée (justificatif), dossier de paiemen
   assert.equal(r.status, 200, JSON.stringify(r.j));
   C = r.j.course;
   assert.match(C.ref, /^E8-261117-[A-Z2-9]{3}$/); assert.match(C.lien, /^\/payer\/[A-Za-z0-9_-]{24}$/);
-  assert.equal(C.montant, 20); assert.equal(C.statut, "en_attente"); assert.equal(C.reservationLe, new Date(NOW).toISOString());
-  assert.equal(C.client.telephone, "+33612345678"); assert.equal(C.apporteur, "Voiturier La Cloche"); assert.equal(C.prixGrille, 20); assert.equal(C.ajustement, null);
+  assert.equal(C.montant, 22); assert.equal(C.statut, "en_attente"); assert.equal(C.reservationLe, new Date(NOW).toISOString());
+  assert.equal(C.client.telephone, "+33612345678"); assert.equal(C.apporteur, "Voiturier La Cloche"); assert.equal(C.prixGrille, 22); assert.equal(C.ajustement, null);
   const p = await dossier(C.ref);
   assert.equal(p.chauffeur.prenom, "David"); assert.equal(p.chauffeur.vehicule, "Tesla Model Y"); assert.ok(p.surPlace);
   assert.equal(Date.parse(p.valableJusqu) - Date.parse(p.priseEnCharge), 24 * 3600_000);
@@ -196,9 +216,9 @@ await t("validation : réservation horodatée (justificatif), dossier de paiemen
 
 await t("prix ajusté : motif obligatoire ; prix du téléphone jamais pris comme prix de grille ; champs manquants signalés", async () => {
   let r = await ch(course({ montant: 25 }));
-  assert.equal(r.status, 422); assert.deepEqual(r.j.champs, ["motif"]); assert.match(r.j.message, /20,00 €/);
+  assert.equal(r.status, 422); assert.deepEqual(r.j.champs, ["motif"]); assert.match(r.j.message, /22,00 €/);
   r = await ch(course({ montant: 25, motif: "attente 15 min" }));
-  assert.equal(r.status, 200); assert.deepEqual(r.j.course.ajustement, { de: 20, a: 25, motif: "attente 15 min" });
+  assert.equal(r.status, 200); assert.deepEqual(r.j.course.ajustement, { de: 22, a: 25, motif: "attente 15 min" });
   r = await ch(course({ client: { nom: "", telephone: "123" }, montant: 0 }));
   assert.equal(r.status, 422); assert.deepEqual(r.j.champs.sort(), ["montant", "nom", "telephone"]);
   r = await ch(course({ quand: "plus_tard", date: "2026-11-17", heure: "08:00" }));     // 5 h dans le passé
@@ -307,11 +327,11 @@ await t("mes courses : une réservation téléphone pour dans 3 jours apparaît 
 await t("facture /documents : mode hors Stripe imposé et prérempli ; « paiement en ligne Stripe » refusé ; journal des encaissements", async () => {
   const D = (await DEM.chargerParRef(DEM.magasin(), H.ref, NOW)).record;
   const doc = (mode) => ({ type: "facture", ref: H.ref, client: { nom: "Lefèvre", prenom: "" }, prestation: { date: D.prestation.date, heure: D.prestation.heure, depart: D.prestation.depart, destination: D.prestation.destination, vehicule: D.prestation.vehicule, passagers: 1 },
-    montant: 20, supplements: [], facture: { datePrestation: D.prestation.date, paye: true, datePaiement: "", modePaiement: mode, referencePaiement: "" } });
+    montant: 22, supplements: [], facture: { datePrestation: D.prestation.date, paye: true, datePaiement: "", modePaiement: mode, referencePaiement: "" } });
   const admin = async (body) => { const r = await documents(new Request(ORIGINE + "/documents-api", { method: "POST", headers: { "content-type": "application/json", origin: ORIGINE }, body: JSON.stringify({ motDePasse: "mot-de-passe-de-test", ...body }) }), { ip: "8.8.4.4" }); return { status: r.status, j: r.headers.get("content-type").includes("json") ? await r.json() : null }; };
   let r = await admin({ action: "facture", doc: doc("paiement en ligne Stripe") });
   assert.equal(r.status, 422); assert.equal(r.j.code, "hors_stripe_mode");
-  r = await admin({ action: "facture", doc: { ...doc("carte bancaire (Tap to Pay Indy)"), montant: 22 } });
+  r = await admin({ action: "facture", doc: { ...doc("carte bancaire (Tap to Pay Indy)"), montant: 25 } });
   assert.equal(r.status, 422); assert.equal(r.j.code, "hors_stripe_montant");
   const csv = await GES.exportEncaissements({ du: "2026-11-17", au: "2026-11-17", origine: ORIGINE });
   const texte = typeof csv === "string" ? csv : JSON.stringify(csv);
@@ -465,7 +485,7 @@ await t("partenaire : client à bord → arrivé (e-mail de règlement au client
 
 await t("partenaire : payé en espèces → déclaré, commission due sur le prix d'ELEV8, lien Stripe fermé", async () => {
   envoyes.length = 0;
-  const r0 = await ch(course({ montant: 20 }));
+  const r0 = await ch(course());
   const r1 = await ch({ action: "confier", ref: r0.j.course.ref, nom: "Taxi Ami", commissionPct: 15 });
   const t2 = jetonDe(r1.j.course.partenaire.lien);
   await pa(t2, "a_bord"); await pa(t2, "arrive");
@@ -474,15 +494,15 @@ await t("partenaire : payé en espèces → déclaré, commission due sur le pri
   assert.equal((await pa(t2, "especes")).status, 409, "déjà payée");
   const e = await ch({ action: "etat", ref: r0.j.course.ref });
   assert.equal(e.j.course.horsStripe.moyen, "espèces (encaissées par le partenaire)");
-  assert.equal(e.j.course.partenaire.comptes.sens, "commission_due"); assert.equal(e.j.course.partenaire.comptes.commission, 3);
-  assert.ok(envoyes.some((m) => /Payé en espèces au partenaire — commission 3,00 €/.test(m.subject)));
+  assert.equal(e.j.course.partenaire.comptes.sens, "commission_due"); assert.equal(e.j.course.partenaire.comptes.commission, 3.3);
+  assert.ok(envoyes.some((m) => /Payé en espèces au partenaire — commission 3,30 €/.test(m.subject)));
   // la liste du jour indique le partenaire
   const l = await ch({ action: "jour" });
   assert.ok(l.j.courses.some((c) => c.ref === r0.j.course.ref && c.partenaire && c.partenaire.nom === "Taxi Ami"));
 });
 
 await t("partenaire : reprendre la course ou changer de partenaire désactive l'ancien lien ; lien expiré 48 h après la prise en charge", async () => {
-  const r0 = await ch(course({ montant: 20 }));
+  const r0 = await ch(course());
   const ref = r0.j.course.ref;
   const a = jetonDe((await ch({ action: "confier", ref, nom: "Taxi Ami", commissionPct: 10 })).j.course.partenaire.lien);
   const b = jetonDe((await ch({ action: "confier", ref, nom: "VTC Bis", commissionPct: 12 })).j.course.partenaire.lien);
