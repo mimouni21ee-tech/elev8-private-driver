@@ -151,6 +151,19 @@
   }
   $("#montant").addEventListener("input", majMotif);
 
+  // Calcul au kilomètre (tarif ELEV8 : prix au km + heure d'attente) → prix convenu + motif
+  var TK = (window.SITE_CONFIG && window.SITE_CONFIG.tarifKm) || { km: 2.28, attenteH: 28 };
+  $("#calcTarifs").textContent = eur(TK.km) + " / km · " + eur(TK.attenteH) + " / heure d'attente";
+  $("#calcAppliquer").addEventListener("click", function () {
+    var km = num($("#calcKmV").value), h = num($("#calcH").value) || 0;
+    if (!(km > 0)) { $("#calcKmV").classList.add("is-bad"); return; }
+    $("#calcKmV").classList.remove("is-bad");
+    var m = Math.round(km * TK.km + h * TK.attenteH);                 // arrondi à l'euro (221,80 → 222)
+    $("#montant").value = m.toFixed(2).replace(".", ",");
+    $("#motif").value = "Tarif km : " + String(km).replace(".", ",") + " km × " + eur(TK.km) + (h ? " + " + String(h).replace(".", ",") + " h d'attente × " + eur(TK.attenteH) : "");
+    majMotif();
+  });
+
   // Apporteurs déjà utilisés (mémorisés sur ce téléphone)
   function apporteurs() { try { return JSON.parse(lireLocal(CLE_APP) || "[]"); } catch (e) { return []; } }
   function majApporteurs() { $("#apporteurs").innerHTML = apporteurs().map(function (a) { return '<option value="' + esc(a) + '">'; }).join(""); }
@@ -226,6 +239,11 @@
       n + " passager" + (n > 1 ? "s" : "") + " · " + voiture(c),
       "Prix fixe : " + eurSms(c.montant) + " TTC"
     ];
+    if (c.partenaire) {
+      l.push("Règlement en fin de trajet, par carte ou Apple Pay, via le lien de paiement sécurisé ELEV8 que vous recevrez à l'arrivée.");
+      l.push("", "Votre chauffeur ELEV8 vous attendra à l'heure prévue. Une question : " + (CT.telephoneAffiche || ""), "Réf. " + c.ref, "Merci de votre confiance.");
+      return l.join("\n");
+    }
     if (["en_attente", "expire"].indexOf(c.statut) >= 0 && c.lien) l.push((MC.paiement || "Paiement à bord ou en ligne :") + " " + lienComplet(c));
     l.push("", "Votre chauffeur : " + (MC.chauffeur || "David") + " · " + (CT.telephoneAffiche || ""), "Réf. " + c.ref, "Merci de votre confiance.");
     return l.join("\n");
@@ -233,7 +251,7 @@
   function texteRappel(c) {
     var T = c.trajet || {}, C = c.client || {};
     return "Bonjour " + (C.prenom || C.nom || "") + ", petit rappel de votre trajet ELEV8 " + quandFr(c.priseEnCharge) + " à " + hFr(c.priseEnCharge) + " : " +
-      (T.depart || "") + " → " + (T.destination || "") + ". " + (MC.chauffeur || "David") + " vous attendra à l'heure prévue (" + voiture(c) + " noire). " +
+      (T.depart || "") + " → " + (T.destination || "") + ". " + (c.partenaire ? "Votre chauffeur ELEV8" : (MC.chauffeur || "David")) + " vous attendra à l'heure prévue (" + voiture(c) + " noire). " +
       "Une question ? " + (CT.telephoneAffiche || "") + ". Réf. " + c.ref;
   }
   function texteAvis(c) {
@@ -283,9 +301,10 @@
       (c.ajustement ? " — prix ajusté (grille " + (c.ajustement.de != null ? eur(c.ajustement.de) : "—") + ") : " + c.ajustement.motif : "");
 
     rendreMessages(c);
+    rendrePartenaire(c);
     var aPayer = ["en_attente", "expire"].indexOf(c.statut) >= 0, paye = PAYE.indexOf(c.statut) >= 0;
-    $("#cPayer").hidden = !(c.statut === "en_attente" || c.statut === "en_cours");
-    $("#cAutre").hidden = !aPayer;
+    $("#cPayer").hidden = !(c.statut === "en_attente" || c.statut === "en_cours") || !!c.partenaire;   // confiée : le partenaire encaisse avec son lien
+    $("#cAutre").hidden = !aPayer || !!c.partenaire;
     $("#cPaye").hidden = !(paye || c.statut === "a_verifier");
     $("#cAnnuler").hidden = !aPayer;
 
@@ -311,8 +330,69 @@
       if (fini) msg($("#cTerminerMsg"), "Course terminée à " + heureFr(c.realiseeLe) + ". Merci !", true);
     }
   }
+  /* ---------- Course confiée à un chauffeur partenaire ---------- */
+  var CLE_PART = "elev8.chauffeur.partenaires";
+  function partenaires() { try { return JSON.parse(lireLocal(CLE_PART) || "[]"); } catch (e) { return []; } }
+  function majPartenaires() { $("#partenaires").innerHTML = partenaires().map(function (x) { return '<option value="' + esc(x.nom) + '">'; }).join(""); }
+  majPartenaires();
+  $("#pNom").addEventListener("change", function () {
+    var x = partenaires().filter(function (y) { return y.nom === $("#pNom").value.trim(); })[0];
+    if (x) { if (!$("#pTel").value) $("#pTel").value = x.tel || ""; if (!$("#pPct").value) $("#pPct").value = String(x.pct).replace(".", ","); }
+  });
+  function telIntl(t) { t = String(t || "").replace(/[\s.\-()]/g, ""); if (/^0[1-9]\d{8}$/.test(t)) t = "33" + t.slice(1); return t.replace(/^\+/, ""); }
+  function texteMission(c) {
+    var T = c.trajet || {}, C = c.client || {};
+    return ["Course ELEV8 " + c.ref, jourFr(c.priseEnCharge) + " à " + hFr(c.priseEnCharge), (T.depart || "") + " → " + (T.destination || ""),
+      "Client : " + [C.prenom, C.nom].filter(Boolean).join(" ") + (C.telephone ? " · " + C.telephone : ""),
+      "Prix fixe : " + eurSms(c.montant) + " TTC — payé à bord par le lien ELEV8 (non modifiable).",
+      "Votre lien (à garder pour la course) : " + c.partenaire.lien].join("\n");
+  }
+  function rendrePartenaire(c) {
+    var fini = c.etape === "realisee", annule = ["annule", "remplace", "rembourse"].indexOf(c.statut) >= 0;
+    var P = c.partenaire;
+    $("#cPart").hidden = annule || (fini && !P);
+    if ($("#cPart").hidden) return;
+    $("#cPartForm").hidden = !!P; $("#cPartSuivi").hidden = !P;
+    if (!P) { if (!$("#pPct").value) $("#pPct").value = "10"; return; }
+    $("#pQui").innerHTML = "Confiée à <b>" + esc(P.nom) + "</b> · commission " + esc(String(P.commissionPct).replace(".", ",")) + " %";
+    var paye = PAYE.indexOf(c.statut) >= 0;
+    var et = [["Confiée", P.confieLe], ["Client à bord", P.aBordLe], ["Arrivé — encaissement", P.arriveLe],
+      [paye ? "Payée " + (c.horsStripe ? "(espèces au partenaire)" : "sur votre compte") : "Paiement", paye ? c.payeLe : null], ["Terminée", c.realiseeLe || P.termineLe]];
+    $("#pEtapes").innerHTML = et.map(function (e) { return '<li class="' + (e[1] ? "is-fait" : "") + '"><span>' + esc(e[0]) + "</span><b>" + (e[1] ? esc(heureFr(e[1])) : "—") + "</b></li>"; }).join("");
+    $("#pComptes").textContent = P.comptes ? P.comptes.libelle : "";
+    $("#pComptes").className = P.comptes && P.comptes.sens === "commission_due" ? "ch-alerte" : "ch-ok";
+    var t = texteMission(c);
+    $("#pWhatsapp").href = "https://wa.me/" + telIntl(P.telephone) + "?text=" + encodeURIComponent(t);
+    $("#pSmsLien").href = lienSms(P.telephone, t);
+    $("#pRetirer").hidden = fini || paye;
+  }
+  $("#pConfier").addEventListener("click", function () {
+    var c = etat.course; if (!c) return;
+    var nom = $("#pNom").value.trim(), pct = num($("#pPct").value);
+    if (nom.length < 2) { $("#pNom").classList.add("is-bad"); msg($("#pMsg"), "Indiquez le nom du partenaire."); return; }
+    if (!(pct >= 0 && pct <= 50)) { $("#pPct").classList.add("is-bad"); msg($("#pMsg"), "Commission entre 0 et 50 %."); return; }
+    var b = $("#pConfier"); occupe(b, true); msg($("#pMsg"), "Création du lien…", true);
+    api("confier", { ref: c.ref, nom: nom, telephone: $("#pTel").value.trim(), commissionPct: pct }).then(function (j) {
+      occupe(b, false);
+      if (!j.ok) { msg($("#pMsg"), j.message || "Impossible de confier la course."); return; }
+      msg($("#pMsg"), "Lien créé : envoyez-le au partenaire.", true);
+      var l = partenaires().filter(function (x) { return x.nom !== nom; }); l.unshift({ nom: nom, tel: $("#pTel").value.trim(), pct: pct });
+      ecrireLocal(CLE_PART, JSON.stringify(l.slice(0, 12))); majPartenaires();
+      rendreCourse(j.course);
+      demarrerSuivi();
+    });
+  });
+  $("#pRetirer").addEventListener("click", function () {
+    var c = etat.course; if (!c || !confirm("Reprendre la course ? Le lien du partenaire ne fonctionnera plus.")) return;
+    api("retirer", { ref: c.ref }).then(function (j) {
+      if (!j.ok) { msg($("#pMsg"), j.message || "Impossible."); return; }
+      msg($("#pMsg"), "Course reprise : le lien du partenaire est désactivé.", true);
+      rendreCourse(j.course);
+    });
+  });
+
   function libelleMoyen(m) {
-    return { "carte bancaire (Tap to Pay Indy)": "Tap to Pay Indy", "carte bancaire (TPE)": "Carte — TPE", "espèces": "Espèces" }[m] || m;
+    return { "carte bancaire (Tap to Pay Indy)": "Tap to Pay Indy", "carte bancaire (TPE)": "Carte — TPE", "espèces": "Espèces", "espèces (encaissées par le partenaire)": "Espèces (partenaire)" }[m] || m;
   }
   function dessinerQr(texte) {
     var el = $("#cQr");
@@ -398,7 +478,7 @@
         var k = chip(c), T = c.trajet || {}, C = c.client || {};
         return '<button type="button" class="ch-item" data-i="' + i + '"><span class="ch-item__haut"><span class="ch-item__prix">' + esc(eur(c.montant)) + '</span><span class="ch-chip ch-chip--' + k[1] + '">' + esc(k[0]) + "</span></span>" +
           '<span class="ch-item__trajet">' + esc((T.depart || "") + " → " + (T.destination || "")) + "</span>" +
-          '<span class="ch-item__bas">' + esc([(c.priseEnCharge ? quandFr(c.priseEnCharge).replace(/^le /, "") + " " + hFr(c.priseEnCharge) : heureFr(c.reservationLe)), c.ref, [C.prenom, C.nom].filter(Boolean).join(" "), c.horsStripe ? libelleMoyen(c.horsStripe.moyen) : (c.enLigne ? "en ligne" : ""), c.apporteur].filter(Boolean).join(" · ")) + "</span></button>";
+          '<span class="ch-item__bas">' + esc([(c.priseEnCharge ? quandFr(c.priseEnCharge).replace(/^le /, "") + " " + hFr(c.priseEnCharge) : heureFr(c.reservationLe)), c.ref, [C.prenom, C.nom].filter(Boolean).join(" "), c.horsStripe ? libelleMoyen(c.horsStripe.moyen) : (c.enLigne ? "en ligne" : ""), c.apporteur, c.partenaire ? "→ " + c.partenaire.nom : ""].filter(Boolean).join(" · ")) + "</span></button>";
       }).join("");
       var total = l.filter(function (c) { return PAYE.indexOf(c.statut) >= 0; }).reduce(function (a, c) { return a + c.montant; }, 0);
       if (total) $("#liste").insertAdjacentHTML("afterbegin", '<p class="ch-muted">Encaissé (courses d\'hier à J+7) : <b>' + esc(eur(total)) + "</b></p>");

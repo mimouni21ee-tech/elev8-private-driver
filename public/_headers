@@ -28,6 +28,12 @@
   X-Robots-Tag: noindex, nofollow
   Cache-Control: no-store
 
+# Lien du chauffeur partenaire (course confiée) : jamais référencé ni mis en cache, aucune adresse transmise à un autre site
+/partenaire/*
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
+  Referrer-Policy: no-referrer
+
 # Page réservée à ELEV8 (devis et factures) : jamais référencée ni mise en cache
 /documents/*
   X-Robots-Tag: noindex, nofollow

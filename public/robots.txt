@@ -3,5 +3,6 @@ Allow: /
 Disallow: /api/
 Disallow: /documents/
 Disallow: /chauffeur/
+Disallow: /partenaire/
 
 Sitemap: https://elev8privatedriver.com/sitemap.xml

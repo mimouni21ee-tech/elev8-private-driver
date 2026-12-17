@@ -226,3 +226,18 @@ button, input, select { font: inherit; color: inherit; }
 .cpt-options summary { cursor: pointer; text-align: center; font-size: .74rem; letter-spacing: .16em; text-transform: uppercase; color: var(--gris); list-style: none; padding: 6px 0; }
 .cpt-options summary::-webkit-details-marker { display: none; }
 .cpt-options[open] summary { color: var(--champagne); margin-bottom: 10px; }
+
+/* Calcul au kilomètre (tarif ELEV8) */
+.ch-calc { border: 1px solid var(--filet, rgba(235,230,220,.14)); padding: .7rem .8rem; }
+.ch-calc summary { cursor: pointer; color: var(--champagne, #bca783); font-size: .92rem; }
+.ch-calc[open] summary { margin-bottom: .7rem; }
+.ch-calc > * + * { margin-top: .6rem; }
+
+/* Course confiée à un partenaire : étapes horodatées */
+.ch-etapes { list-style: none; margin: 0; padding: 0; display: grid; gap: .35rem; }
+.ch-etapes li { display: flex; justify-content: space-between; gap: .8rem; font-size: .95rem; color: var(--gris, #8f887d); }
+.ch-etapes li.is-fait { color: var(--ivoire, #ebe6dc); }
+.ch-etapes li.is-fait span::before { content: "✓ "; color: var(--ok, #9fc79a); }
+.ch-etapes li b { font-weight: 400; white-space: nowrap; }
+.ch-alerte { margin: 0; color: #e7b36a; font-size: .95rem; }
+.ch-lien-tel { color: inherit; }

@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Course ELEV8 — chauffeur partenaire</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0b0a09">
+<link rel="icon" href="/chauffeur/icone-180.png" type="image/png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,400;6..96,500&family=Jost:wght@300;400;500&family=Inter:wght@200;300;400;500&display=swap">
+<link rel="stylesheet" href="/assets/css/chauffeur.css?v=20261217a">
+</head>
+<body>
+<!-- Lien du chauffeur partenaire (non référencé). Le jeton est après le # : il n'est jamais envoyé
+     dans l'adresse au serveur ni à un autre site. API : /partenaire-api (netlify/functions/partenaire.mjs). -->
+<header class="ch-top">
+  <span class="ch-brand"><span class="ch-mono">E8</span><span>ELEV8 <em>Partenaire</em></span></span>
+</header>
+
+<main class="ch">
+  <section id="vErreur" class="ch-card ch-stack" hidden>
+    <h1 class="ch-h1">Lien indisponible</h1>
+    <p class="ch-muted" id="eTxt">Ce lien n'est pas valide ou a expiré.</p>
+    <a class="ch-btn ch-btn--or" id="eTel" href="tel:+33626927218">Appeler ELEV8</a>
+  </section>
+
+  <section id="vCourse" hidden>
+    <div class="ch-card ch-stack">
+      <div class="ch-entete">
+        <span class="ch-ref" id="cRef"></span>
+        <span class="ch-chip" id="cStatut"></span>
+      </div>
+      <p class="ch-lab">Prix fixé par ELEV8 (non modifiable)</p>
+      <p class="ch-prix" id="cMontant"></p>
+      <p class="ch-trajet" id="cTrajet"></p>
+      <p class="ch-muted" id="cQuand"></p>
+      <div class="ch-row ch-row--2" id="cContact">
+        <a class="ch-btn" id="cAppel" href="#">Appeler le client</a>
+        <a class="ch-btn" id="cGps" href="#" target="_blank" rel="noopener">Itinéraire</a>
+      </div>
+    </div>
+
+    <!-- 1. Prise en charge -->
+    <div class="ch-card ch-stack" id="bBord" hidden>
+      <button type="button" class="ch-btn ch-btn--or ch-btn--grand" id="btnBord">Client à bord</button>
+      <p class="ch-muted ch-petit">Appuyez quand le client est dans la voiture : ELEV8 est prévenu.</p>
+    </div>
+
+    <!-- 2. Arrivée : encaissement par le lien ELEV8 -->
+    <div class="ch-card ch-stack" id="bArrive" hidden>
+      <button type="button" class="ch-btn ch-btn--or ch-btn--grand" id="btnArrive">Arrivé — encaisser</button>
+      <p class="ch-muted ch-petit">À l'arrivée : le client paie par carte ou Apple Pay avec le lien ELEV8.</p>
+    </div>
+
+    <div class="ch-card ch-stack" id="bPayer" hidden>
+      <p class="ch-lab">Paiement par le client (Apple Pay, carte)</p>
+      <div class="ch-qr" id="cQr" aria-label="QR code du lien de paiement"></div>
+      <p class="ch-muted ch-centre ch-petit">Le client scanne avec l'appareil photo de son téléphone.</p>
+      <a class="ch-btn" id="cSms" href="#">Envoyer le lien au client par SMS</a>
+      <p class="ch-msg" id="payMsg"></p>
+      <button type="button" class="ch-btn ch-btn--lien" id="btnEspeces">Le client a payé en espèces</button>
+    </div>
+
+    <!-- 3. Payé → terminer -->
+    <div class="ch-card ch-stack" id="bPaye" hidden>
+      <p class="ch-ok" id="payeTxt"></p>
+      <button type="button" class="ch-btn ch-btn--or ch-btn--grand" id="btnTerminer">Course terminée</button>
+    </div>
+
+    <div class="ch-card ch-stack" id="bFini" hidden>
+      <p class="ch-ok" id="finiTxt">Course terminée. Merci !</p>
+    </div>
+
+    <p class="ch-msg" id="msg" role="alert"></p>
+    <p class="ch-muted ch-petit">Ne demandez jamais d'autre montant au client et n'encaissez pas sur un autre terminal : le prix et le paiement passent par ELEV8. Une question : <a href="tel:+33626927218" class="ch-lien-tel">06 26 92 72 18</a>.</p>
+  </section>
+</main>
+<script src="/assets/js/qrcode.min.js?v=1.4.4"></script>
+<script src="/assets/js/partenaire.js?v=20261217a"></script>
+</body>
+</html>

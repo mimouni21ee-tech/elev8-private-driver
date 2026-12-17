@@ -66,3 +66,5 @@
   .lp-prices td:not(:first-child)::before { content: attr(data-v); color: var(--gris); font-size: var(--s-sm); min-width: 8.5rem; }
   .lp-prices td small { width: 100%; padding-left: 9.3rem; }
 }
+
+.lp-ctas--bas { margin-top: 2rem; }

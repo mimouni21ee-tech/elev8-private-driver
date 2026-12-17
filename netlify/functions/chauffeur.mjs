@@ -8,6 +8,7 @@
            Changer DOCUMENTS_MOT_DE_PASSE dans Netlify déconnecte immédiatement le téléphone.
 
    Actions : connexion · verifier · position · estimer · creer · etat · encaisser · terminer · annuler · jour
+             confier · retirer (course confiée à un chauffeur partenaire, lib/partenaires.mjs)
              compteur-depart · compteur-arrivee · compteur-annuler · compteur-etat (Compteur ELEV8, lib/compteur.mjs)
    La logique (réservation, paiement, encaissement hors Stripe) est dans netlify/lib/sur-place.mjs.
    ========================================================================== */
@@ -15,6 +16,7 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypt
 import { retenirContexte, estSiteDeTest } from "../lib/environnement.mjs";
 import { stripeActif } from "../lib/stripe.mjs";
 import { TARIFS, demarrer, arreter, abandonner, enCours } from "../lib/compteur.mjs";
+import { confier, retirer } from "../lib/partenaires.mjs";
 import { lireCourse, prixGrille, MESSAGES_ESTIMATION, adresseDePosition, creerCourse, marquerPaye, terminer, annuler, lire, listerJour, MOYENS } from "../lib/sur-place.mjs";
 
 export const config = { path: "/chauffeur-api", rateLimit: { windowLimit: 90, windowSize: 60, aggregateBy: ["ip", "domain"] } };
@@ -140,6 +142,18 @@ export default async (req, context) => {
       case "compteur-etat": {
         if (!refOk) return json(400, { ok: false, message: "Référence invalide." });
         return ok({ compteur: await enCours(ref) });
+      }
+      case "confier": {
+        if (!refOk) return json(400, { ok: false, message: "Référence invalide." });
+        const r = await confier({ ref, nom: b.nom, telephone: b.telephone, commissionPct: b.commissionPct, origine: url.origin, now });
+        if (r.erreur) return ko(r);
+        return ok({ course: (await lire({ ref, now })).course });
+      }
+      case "retirer": {
+        if (!refOk) return json(400, { ok: false, message: "Référence invalide." });
+        const r = await retirer({ ref, now });
+        if (r.erreur) return ko(r);
+        return ok({ course: (await lire({ ref, now })).course });
       }
       case "jour":
         return ok({ courses: await listerJour({ now }) });

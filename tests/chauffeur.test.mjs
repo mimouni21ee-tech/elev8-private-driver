@@ -391,4 +391,111 @@ await t("compteur : GPS qui décroche → au moins la distance de l'itinéraire 
   assert.equal((await ch({ action: "compteur-depart", client: { telephone: "123" } })).status, 422);
 });
 
+
+/* ---------- Courses confiées à un chauffeur partenaire (lien unique, prix fixé par ELEV8) ---------- */
+const { default: partenaireApi, deps: partDeps } = await import("../netlify/functions/partenaire.mjs");
+const PART = await import("../netlify/lib/partenaires.mjs");
+partDeps.now = horloge;
+async function pa(t, action) {
+  const r = await partenaireApi(new Request(ORIGINE + "/partenaire-api", { method: "POST", headers: { "content-type": "application/json", origin: ORIGINE }, body: JSON.stringify({ t, action }) }), { ip: "8.8.8.8" });
+  return { status: r.status, j: await r.json() };
+}
+const jetonDe = (lien) => lien.split("#")[1];
+
+let CP, TP;
+await t("partenaire : ELEV8 fixe le prix (calcul au km + motif), confie la course → lien unique, jeton jamais stocké en clair", async () => {
+  envoyes.length = 0;
+  routeKm = 42000;
+  let r = await ch(course({ montant: 221.8, motif: "Tarif km : 85 km × 2,28 € + 1 h d'attente × 28,00 €", client: { prenom: "Jeanne", nom: "Martin", telephone: "06 11 22 33 44", email: "claire@example.test" } }));
+  assert.equal(r.status, 200, JSON.stringify(r.j)); routeKm = 8300;
+  CP = r.j.course;
+  r = await ch({ action: "confier", ref: CP.ref, nom: "Taxi Ami", telephone: "06 99 88 77 66", commissionPct: 10 });
+  assert.equal(r.status, 200, JSON.stringify(r.j));
+  const P = r.j.course.partenaire;
+  assert.equal(P.nom, "Taxi Ami"); assert.equal(P.commissionPct, 10);
+  assert.match(P.lien, /^https:\/\/elev8privatedriver\.com\/partenaire\/#[A-Za-z0-9_-]{32}$/);
+  assert.equal(P.comptes.commission, 22.18); assert.equal(P.comptes.sens, "a_venir");
+  TP = jetonDe(P.lien);
+  assert.ok(![...PAI.magasin().m.keys()].some((k) => k.includes(TP)), "le jeton n'est pas une clé du stockage");
+  assert.ok((await ch({ action: "confier", ref: CP.ref, nom: "X", commissionPct: 10 })).status === 422);
+  assert.ok((await ch({ action: "confier", ref: CP.ref, nom: "Taxi Ami", commissionPct: 80 })).status === 422);
+  assert.equal(envoyes.length, 0, "aucun e-mail à la création du lien");
+});
+
+await t("partenaire : la page montre trajet, client et prix (non modifiable) ; lien faux → 404 ; action inconnue refusée", async () => {
+  let r = await pa(TP, "etat");
+  assert.equal(r.status, 200);
+  const c = r.j.course;
+  assert.equal(c.montant, 221.8); assert.equal(c.client.telephone, "+33611223344"); assert.equal(c.partenaire, "Taxi Ami");
+  assert.ok(c.depart.includes("La Cloche")); assert.equal(c.paiement.statut, "a_payer");
+  assert.equal((await pa("A".repeat(32), "etat")).status, 404);
+  assert.equal((await pa("court", "etat")).status, 404);
+  assert.equal((await pa(TP, "prix")).status, 400);
+  r = await partenaireApi(new Request(ORIGINE + "/partenaire-api", { method: "POST", headers: { origin: "https://autre.example" }, body: JSON.stringify({ t: TP, action: "etat" }) }), {});
+  assert.equal(r.status, 403);
+});
+
+await t("partenaire : client à bord → arrivé (e-mail de règlement au client + alertes ELEV8) → paiement Stripe sur le compte ELEV8 → terminée", async () => {
+  envoyes.length = 0;
+  NOW += 5 * 60_000;
+  let r = await pa(TP, "a_bord");
+  assert.ok(r.j.course.etapes.aBordLe);
+  await pa(TP, "a_bord");                                                    // double appui : une seule alerte
+  assert.equal(envoyes.filter((m) => /Client à bord/.test(m.subject)).length, 1);
+  NOW += 50 * 60_000;
+  r = await pa(TP, "arrive");
+  assert.ok(r.j.course.etapes.arriveLe); assert.match(r.j.course.paiement.lien, /^https:\/\/elev8privatedriver\.com\/payer\/[A-Za-z0-9_-]{24}$/);
+  const mailClient = envoyes.find((m) => /Règlement de votre trajet/.test(m.subject));
+  assert.ok(mailClient && mailClient.to === "claire@example.test" && mailClient.text.includes("221,80 €"), envoyes.map((m) => m.subject).join(" | "));
+  assert.ok(envoyes.some((m) => /Arrivé — encaissement 221,80 €/.test(m.subject) && m.text.includes("Partenaire : Taxi Ami")));
+  assert.equal((await pa(TP, "terminer")).status, 409, "pas de fin de course avant paiement");
+  const o = await ouvrir(new URL(r.j.course.paiement.lien).pathname);
+  const s = payerChezStripe(o.loc.split("/").pop());
+  assert.equal((await evenement("checkout.session.completed", { id: s.id, object: "checkout.session" })).status, 200);
+  r = await pa(TP, "etat");
+  assert.equal(r.j.course.paiement.statut, "paye"); assert.equal(r.j.course.paiement.moyen, "carte (en ligne)");
+  r = await pa(TP, "terminer");
+  assert.equal(r.status, 200, JSON.stringify(r.j)); assert.equal(r.j.course.termine, true);
+  const e = await ch({ action: "etat", ref: CP.ref });
+  assert.equal(e.j.course.etape, "realisee");
+  assert.equal(e.j.course.partenaire.comptes.sens, "part_a_reverser"); assert.equal(e.j.course.partenaire.comptes.part, 199.62);
+  assert.match(e.j.course.partenaire.comptes.libelle, /vous reversez 199,62 € au partenaire/);
+  assert.ok(envoyes.some((m) => /Course terminée — Payé sur votre compte/.test(m.subject)));
+});
+
+await t("partenaire : payé en espèces → déclaré, commission due sur le prix d'ELEV8, lien Stripe fermé", async () => {
+  envoyes.length = 0;
+  const r0 = await ch(course({ montant: 20 }));
+  const r1 = await ch({ action: "confier", ref: r0.j.course.ref, nom: "Taxi Ami", commissionPct: 15 });
+  const t2 = jetonDe(r1.j.course.partenaire.lien);
+  await pa(t2, "a_bord"); await pa(t2, "arrive");
+  const r = await pa(t2, "especes");
+  assert.equal(r.status, 200, JSON.stringify(r.j)); assert.equal(r.j.course.paiement.statut, "paye"); assert.equal(r.j.course.paiement.moyen, "espèces");
+  assert.equal((await pa(t2, "especes")).status, 409, "déjà payée");
+  const e = await ch({ action: "etat", ref: r0.j.course.ref });
+  assert.equal(e.j.course.horsStripe.moyen, "espèces (encaissées par le partenaire)");
+  assert.equal(e.j.course.partenaire.comptes.sens, "commission_due"); assert.equal(e.j.course.partenaire.comptes.commission, 3);
+  assert.ok(envoyes.some((m) => /Payé en espèces au partenaire — commission 3,00 €/.test(m.subject)));
+  // la liste du jour indique le partenaire
+  const l = await ch({ action: "jour" });
+  assert.ok(l.j.courses.some((c) => c.ref === r0.j.course.ref && c.partenaire && c.partenaire.nom === "Taxi Ami"));
+});
+
+await t("partenaire : reprendre la course ou changer de partenaire désactive l'ancien lien ; lien expiré 48 h après la prise en charge", async () => {
+  const r0 = await ch(course({ montant: 20 }));
+  const ref = r0.j.course.ref;
+  const a = jetonDe((await ch({ action: "confier", ref, nom: "Taxi Ami", commissionPct: 10 })).j.course.partenaire.lien);
+  const b = jetonDe((await ch({ action: "confier", ref, nom: "VTC Bis", commissionPct: 12 })).j.course.partenaire.lien);
+  assert.equal((await pa(a, "etat")).status, 404, "ancien lien désactivé");
+  assert.equal((await pa(b, "etat")).j.course.partenaire, "VTC Bis");
+  const rr = await ch({ action: "retirer", ref });
+  assert.equal(rr.status, 200); assert.equal(rr.j.course.partenaire, null);
+  assert.equal((await pa(b, "etat")).status, 404);
+  const c = jetonDe((await ch({ action: "confier", ref, nom: "Taxi Ami", commissionPct: 10 })).j.course.partenaire.lien);
+  assert.equal((await pa(c, "etat")).status, 200);
+  const ancien = NOW; NOW += 49 * 3600_000;
+  assert.equal((await pa(c, "etat")).status, 404);
+  NOW = ancien;
+});
+
 console.log("\n" + ok + " test(s) réussi(s)");

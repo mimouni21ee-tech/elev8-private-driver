@@ -17,7 +17,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,400;6..96,500&family=Jost:wght@300;400;500&family=Inter:wght@200;300;400;500&display=swap">
-<link rel="stylesheet" href="/assets/css/chauffeur.css?v=20261126e">
+<link rel="stylesheet" href="/assets/css/chauffeur.css?v=20261217a">
 </head>
 <body>
 <!-- Espace chauffeur ELEV8 (non référencé) : courses saisies sur place, prix de la grille,
@@ -90,6 +90,15 @@
         <p class="ch-muted" id="prixDetail"></p>
         <label class="ch-field"><span class="ch-lab">Prix convenu avec le client (€ TTC)</span>
           <input id="montant" inputmode="decimal" placeholder="20,00"></label>
+        <details class="ch-calc" id="calcKm">
+          <summary>Calculer au kilomètre (tarif ELEV8)</summary>
+          <div class="ch-row ch-row--2">
+            <label class="ch-field"><span class="ch-lab">Km au total (aller-retour compris)</span><input id="calcKmV" inputmode="decimal" placeholder="85"></label>
+            <label class="ch-field"><span class="ch-lab">Attente (heures)</span><input id="calcH" inputmode="decimal" placeholder="0"></label>
+          </div>
+          <p class="ch-muted ch-petit" id="calcTarifs"></p>
+          <button type="button" class="ch-btn" id="calcAppliquer">Appliquer ce prix</button>
+        </details>
         <label class="ch-field" id="blocMotif" hidden><span class="ch-lab">Motif de l'ajustement</span>
           <input id="motif" maxlength="160" placeholder="ex. attente, bagages, geste commercial"></label>
       </div>
@@ -120,6 +129,32 @@
       <p class="ch-prix" id="cMontant"></p>
       <p class="ch-trajet" id="cTrajet"></p>
       <p class="ch-muted ch-petit" id="cJustif"></p>
+    </div>
+
+    <!-- Course confiée à un chauffeur partenaire : lien unique, prix fixé par ELEV8 -->
+    <div class="ch-card ch-stack" id="cPart" hidden>
+      <p class="ch-lab">Confier à un partenaire</p>
+      <div id="cPartForm" class="ch-stack">
+        <label class="ch-field"><span class="ch-lab">Partenaire (société ou chauffeur)</span><input id="pNom" list="partenaires" maxlength="80" autocapitalize="words"></label>
+        <datalist id="partenaires"></datalist>
+        <div class="ch-row ch-row--2">
+          <label class="ch-field"><span class="ch-lab">Tél. du partenaire</span><input id="pTel" type="tel" inputmode="tel" placeholder="06 12 34 56 78"></label>
+          <label class="ch-field"><span class="ch-lab">Commission ELEV8 (%)</span><input id="pPct" inputmode="decimal" placeholder="10"></label>
+        </div>
+        <button type="button" class="ch-btn ch-btn--or" id="pConfier">Confier et créer le lien</button>
+        <p class="ch-muted ch-petit">Le partenaire reçoit un lien unique : trajet, client et prix fixe (non modifiable). Le client paie à bord par votre lien ELEV8.</p>
+      </div>
+      <div id="cPartSuivi" class="ch-stack" hidden>
+        <p class="ch-trajet" id="pQui"></p>
+        <ol class="ch-etapes" id="pEtapes"></ol>
+        <p class="ch-ok" id="pComptes"></p>
+        <div class="ch-row ch-row--2">
+          <a class="ch-btn ch-btn--or" id="pWhatsapp" href="#" target="_blank" rel="noopener">Envoyer (WhatsApp)</a>
+          <a class="ch-btn" id="pSmsLien" href="#">Envoyer (SMS)</a>
+        </div>
+        <button type="button" class="ch-btn ch-btn--lien" id="pRetirer">Reprendre la course (désactive le lien)</button>
+      </div>
+      <p class="ch-msg" id="pMsg" role="alert"></p>
     </div>
 
     <div class="ch-card ch-stack" id="cMessages" hidden>
@@ -255,6 +290,6 @@
 <script src="/config.js?v=20261208b"></script>
 <script src="/assets/js/qrcode.min.js?v=1.4.4"></script>
 <script src="/assets/js/adresses.js"></script>
-<script src="/assets/js/chauffeur.js?v=20261208c"></script>
+<script src="/assets/js/chauffeur.js?v=20261217a"></script>
 </body>
 </html>

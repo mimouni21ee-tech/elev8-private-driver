@@ -19,6 +19,7 @@ import { magasin as magasinDemandes, enregistrer, chargerParId } from "./demande
 import { estimer as estimerGrille, LIBELLE_CATEGORIE, categorie, geocodeLibre } from "./estimation.mjs";
 import { forfaitAeroport, deps as depsForfaits } from "./forfaits.mjs";
 import { libelleCourse, descriptionCourse, confirmerRealisation } from "./actions-paiement.mjs";
+import { resumePartenaire, MOYEN_ESPECES_PARTENAIRE } from "./partenaires.mjs";
 if (!depsForfaits.geocode) depsForfaits.geocode = (t) => geocodeLibre(t);
 
 export const deps = { fetch: (...a) => fetch(...a), reverse: null };
@@ -146,7 +147,7 @@ export async function creerCourse(b, { origine, now = P.now() } = {}) {
 
 /* ---------- Paiement reçu hors Stripe (TPE Indy, Tap to Pay Indy, espèces) ---------- */
 export async function marquerPaye({ ref, moyen, reference, now = P.now() }) {
-  if (!MOYENS.includes(moyen)) return { erreur: [422, "Moyen de paiement inconnu."] };
+  if (!MOYENS.includes(moyen) && moyen !== MOYEN_ESPECES_PARTENAIRE) return { erreur: [422, "Moyen de paiement inconnu."] };
   const st = magasin();
   const p = await parRef(st, ref);
   if (!p || !p.surPlace) return { erreur: [404, "Course introuvable."] };
@@ -207,7 +208,8 @@ export async function fiche(p, now = P.now()) {
     client: D ? { prenom: D.client.prenom, nom: D.client.nom, telephone: D.client.telephone, email: D.client.email } : null,
     trajet: D ? { depart: D.prestation.depart, destination: D.prestation.destination, vehicule: D.prestation.vehicule, passagers: D.prestation.passagers,
       distanceKm: D.estimation && D.estimation.distanceKm } : null,
-    ajustement: D && D.surPlace ? D.surPlace.ajustement : null, prixGrille: D && D.surPlace ? D.surPlace.prixGrille : null };
+    ajustement: D && D.surPlace ? D.surPlace.ajustement : null, prixGrille: D && D.surPlace ? D.surPlace.prixGrille : null,
+    partenaire: resumePartenaire(p) };
 }
 export async function lire({ ref, now = P.now() }) {
   const p = await parRef(magasin(), ref);
