@@ -18,7 +18,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { magasin, parRef, creer, modifier, deps as P } from "./paiements.mjs";
 import { expirerSession, stripeActif } from "./stripe.mjs";
 import { confier, retirer } from "./partenaires.mjs";
-import { fiche } from "./sur-place.mjs";
+import { fiche, terminer } from "./sur-place.mjs";
 import { alerteElev8 } from "./courriels.mjs";
 import { envoyerUneFois } from "./notifications.mjs";
 
@@ -60,22 +60,35 @@ async function corpsPublication(p, now, acomptePaye) {
   const infos = [x.trajet === "ar" ? "Aller-retour" : "", x.attenteMin ? "Attente " + x.attenteMin + " min" : ""].filter(Boolean).join(" · ");
   return { ref: p.ref, depart: T.depart || "", destination: T.destination || "", quand: Date.parse(p.priseEnCharge) - now < 25 * 60_000 ? "maintenant" : "plus_tard", priseEnCharge: Date.parse(p.priseEnCharge),
     passagers: T.passagers || 1, prix: o.prixCents / 100, commissionPct: COMMISSION_PCT, client: { prenom: C.prenom || "", nom: C.nom || "", telephone: C.telephone || "" },
-    infos, paiement: o.mode, acompte: o.acompteCents / 100, acomptePaye: !!acomptePaye };
+    infos, paiement: o.mode, acompte: o.acompteCents / 100, acomptePaye: !!acomptePaye,
+    diffusion: o.diffusion || "onyva", typeChauffeur: o.mode === "conventionne" ? "conventionne" : o.typeChauffeur || "indifferent" };
 }
 
 /* ---------- ELEV8 : confier une course saisie sur place ---------- */
-export async function confierOnyva({ ref, paiement, origine, now = P.now() }) {
+export const DIFFUSIONS = ["onyva", "reseau_prio", "reseau_seul"], TYPES = ["indifferent", "taxi", "conventionne"];
+export async function confierOnyva({ ref, paiement, diffusion, typeChauffeur, origine, now = P.now() }) {
   if (!actif()) return { erreur: [503, "ONYVA n'est pas configuré (ONYVA_URL, ONYVA_CLE, ONYVA_SIGNATURE)."] };
-  if (!stripeActif()) return { erreur: [503, "Paiement en ligne désactivé : l'acompte ne peut pas être demandé."] };
-  const mode = paiement === "especes" ? "especes" : paiement === "carte" ? "carte" : null;
+  const conv = typeChauffeur === "conventionne";
+  const mode = conv ? "conventionne" : paiement === "especes" ? "especes" : paiement === "carte" ? "carte" : null;
   if (!mode) return { erreur: [422, "Choisissez comment le client règle le solde : carte ou espèces."] };
+  if (!conv && !stripeActif()) return { erreur: [503, "Paiement en ligne désactivé : l'acompte ne peut pas être demandé."] };
+  const dif = DIFFUSIONS.includes(diffusion) ? diffusion : "onyva", typ = TYPES.includes(typeChauffeur) ? typeChauffeur : "indifferent";
   const st = magasin();
   let p = await parRef(st, ref);
   if (!p || !p.surPlace) return { erreur: [404, "Course introuvable."] };
   if (p.onyva && p.onyva.etat !== "annulee") return { erreur: [409, "Course déjà confiée sur ONYVA."] };
   if (p.partenaire && !p.partenaire.retire) return { erreur: [409, "Course déjà confiée à un partenaire : reprenez-la d'abord."] };
   if (p.statut !== "en_attente") return { erreur: [409, "La course doit être enregistrée et non encore payée."] };
-  const prixCents = p.montantCents, acompteCents = Math.round(prixCents * TAUX[mode]);
+  const prixCents = p.montantCents;
+  if (conv) {
+    // course conventionnée : le taxi encaisse tout (CPAM ou patient) et doit sa commission à ELEV8 ; pas d'acompte ni de lien ELEV8
+    if (p.sessionActive) { try { await expirerSession(p.sessionActive); } catch { /* déjà fermée */ } }
+    const oc = { mode, diffusion: dif, typeChauffeur: typ, prixCents, acompteCents: 0, acompteRef: null, acompteJeton: null, etat: "publication", confieLe: new Date(now).toISOString(), chauffeur: null, acomptePayeLe: null };
+    const rc = await modifier(st, p.jeton, (x) => (x.statut === "en_attente" ? note({ ...x, sessionActive: null, onyva: oc }, "confiée sur ONYVA (course conventionnée : le chauffeur encaisse, commission due à ELEV8)", now) : null));
+    if (!rc.change) return { erreur: [409, "La course a changé entre-temps."] };
+    return publier(rc.p, now, false, origine);
+  }
+  const acompteCents = Math.round(prixCents * TAUX[mode]);
   if (acompteCents < 100) return { erreur: [422, "Prix trop bas pour un acompte (1 € minimum)."] };
   // 1. le lien en cours de la course ne doit plus pouvoir servir pour le prix total
   if (p.sessionActive) { try { await expirerSession(p.sessionActive); } catch { /* déjà fermée */ } }
@@ -84,7 +97,7 @@ export async function confierOnyva({ ref, paiement, origine, now = P.now() }) {
     priseEnCharge: Date.parse(p.priseEnCharge), origine, surPlace: { apporteur: (p.surPlace && p.surPlace.apporteur) || "", chauffeur: null }, now });
   await modifier(st, pa.jeton, (x) => ({ ...x, acompteDe: ref }));
   const imm = immediate(p, now);
-  const o = { mode, prixCents, acompteCents, acompteRef: ref + "-A", acompteJeton: pa.jeton, etat: imm ? "attente_acompte" : "publication", confieLe: new Date(now).toISOString(), chauffeur: null, acomptePayeLe: null };
+  const o = { mode, diffusion: dif, typeChauffeur: typ, prixCents, acompteCents, acompteRef: ref + "-A", acompteJeton: pa.jeton, etat: imm ? "attente_acompte" : "publication", confieLe: new Date(now).toISOString(), chauffeur: null, acomptePayeLe: null };
   const r = await modifier(st, p.jeton, (x) => (x.statut === "en_attente" ? note({ ...x, montantCents: prixCents - acompteCents, sessionActive: null, onyva: o }, "confiée sur ONYVA (client " + (mode === "carte" ? "carte" : "espèces") + ", acompte " + (acompteCents / 100).toFixed(2) + " €)", now) : null));
   if (!r.change) return { erreur: [409, "La course a changé entre-temps."] };
   p = r.p;
@@ -110,7 +123,7 @@ export async function republier({ ref, origine, now = P.now() }) {
 /* Vue pour /chauffeur */
 export function vue(p) {
   const o = p && p.onyva; if (!o) return null;
-  return { ...montants(o), mode: o.mode, etat: o.etat, refOnyva: o.refOnyva || "", chauffeur: o.chauffeur, acomptePaye: !!o.acomptePayeLe, acompteLien: o.acompteJeton ? "/payer/" + o.acompteJeton : "",
+  return { ...montants(o), mode: o.mode, diffusion: o.diffusion || "onyva", typeChauffeur: o.typeChauffeur || "indifferent", etat: o.etat, refOnyva: o.refOnyva || "", chauffeur: o.chauffeur, acomptePaye: !!o.acomptePayeLe, acompteLien: o.acompteJeton ? "/payer/" + o.acompteJeton : "",
     erreur: o.erreur || null, annulation: o.annulation || null };
 }
 
@@ -122,6 +135,16 @@ export async function evenement(e, { origine, now = P.now() }) {
   const ch = e.chauffeur || {}, v = ch.vehicule || {};
   if (e.evenement === "acceptee") {
     const nom = [ch.prenom, ch.societe ? "(" + ch.societe + ")" : ""].filter(Boolean).join(" ").slice(0, 80) || "Chauffeur ONYVA";
+    if (p.onyva.mode === "conventionne") {
+      // pas de lien d'encaissement ELEV8 : le taxi conventionné encaisse lui-même
+      const chauffeur = { prenom: ch.prenom || "", nom: ch.nom || "", societe: ch.societe || "", telephone: ch.telephone || "", vehicule: [v.marque, v.modele].filter(Boolean).join(" "), couleur: v.couleur || "", plaque: v.plaque || "", le: new Date(now).toISOString() };
+      await modifier(st, p.jeton, (x) => note({ ...x, onyva: { ...x.onyva, etat: "chauffeur", chauffeur } }, "ONYVA : acceptée par " + nom + " (conventionnée)", now));
+      const m = montants(p.onyva);
+      await alerte("onyva_acceptee_" + e.onyva.id + "_" + (ch.id || "") + "_" + e.le, "Taxi conventionné trouvé sur ONYVA — " + nom, [
+        "Véhicule : " + [chauffeur.vehicule, chauffeur.couleur, chauffeur.plaque].filter(Boolean).join(" "), "Téléphone : " + chauffeur.telephone,
+        "Le chauffeur encaisse la totalité (CPAM ou patient). Commission due à ELEV8 : " + m.commission.toFixed(2).replace(".", ",") + " € (à lui facturer)."]);
+      return { status: 200, corps: { ok: true } };
+    }
     const c = await confier({ ref: p.ref, nom, telephone: ch.telephone || "", commissionPct: COMMISSION_PCT, origine, now });
     if (c.erreur) return { status: 409, corps: { ok: false, message: c.erreur[1] } };
     const chauffeur = { prenom: ch.prenom || "", nom: ch.nom || "", societe: ch.societe || "", telephone: ch.telephone || "", vehicule: [v.marque, v.modele].filter(Boolean).join(" "), couleur: v.couleur || "", plaque: v.plaque || "", le: new Date(now).toISOString() };
@@ -138,7 +161,7 @@ export async function evenement(e, { origine, now = P.now() }) {
     return { status: 200, corps: { ok: true } };
   }
   if (e.evenement === "annulee") {
-    const pa = await parRef(st, p.onyva.acompteRef), acPaye = pa && ["paye", "rembourse_partiel", "a_verifier"].includes(pa.statut);
+    const pa = p.onyva.acompteRef ? await parRef(st, p.onyva.acompteRef) : null, acPaye = pa && ["paye", "rembourse_partiel", "a_verifier"].includes(pa.statut);
     if (pa && !acPaye && pa.sessionActive) { try { await expirerSession(pa.sessionActive); } catch { /* fermée */ } }
     if (pa && !acPaye) await modifier(st, pa.jeton, (x) => (["en_attente", "expire"].includes(x.statut) ? note({ ...x, statut: "annule", sessionActive: null }, "acompte annulé (course annulée sur ONYVA)", now) : null));
     if (p.partenaire && !p.partenaire.retire) await retirer({ ref: p.ref, now });
@@ -151,6 +174,8 @@ export async function evenement(e, { origine, now = P.now() }) {
   }
   if (e.evenement === "terminee") {
     await modifier(st, p.jeton, (x) => note({ ...x, onyva: { ...x.onyva, etat: "terminee" } }, "ONYVA : course terminée par le chauffeur", now));
+    // la fin de course se fait dans ONYVA : la course est aussi marquée réalisée sur le site, si elle est payée (sinon ELEV8 la clôture à réception du solde)
+    if (p.onyva.mode !== "conventionne") { try { await terminer({ ref: p.ref, now }); } catch { /* clôture manuelle */ } }
     return { status: 200, corps: { ok: true } };
   }
   return { status: 200, corps: { ok: true, ignore: true } };
@@ -179,6 +204,9 @@ export async function soldePaye(p, moyen) {
 }
 /* comptes affichés à ELEV8 et au chauffeur pour une course ONYVA */
 export function comptesOnyva(p, payeEspeces, paye) {
+  if (p.onyva.mode === "conventionne") { const mc = montants(p.onyva), fc = (x) => x.toFixed(2).replace(".", ",") + " €";
+    return { montant: mc.prix, commission: mc.commission, part: mc.part, especes: false, paye: !!paye, acompte: 0, reverser: 0, aFacturer: mc.commission, sens: "commission_a_facturer",
+      libelle: "Course conventionnée : le chauffeur encaisse " + fc(mc.prix) + " · il vous doit " + fc(mc.commission) + " de commission (à lui facturer)" }; }
   const m = montants(p.onyva), cash = payeEspeces ? m.solde : 0, du = arr(m.part - cash), f = (x) => x.toFixed(2).replace(".", ",") + " €";
   return { montant: m.prix, commission: m.commission, part: m.part, especes: payeEspeces, paye, acompte: m.acompte, reverser: du,
     sens: !paye ? "a_venir" : du > 0 ? "part_a_reverser" : "rien",
@@ -196,7 +224,7 @@ export async function annulerOnyva(p, { motif, now = P.now() }) {
   const st = magasin();
   await modifier(st, p.jeton, (x) => note({ ...x, onyva: { ...x.onyva, etat: "annulee", annulation: { le: new Date(now).toISOString(), motif: motif || "", tardive, indemnite, aRembourser: !tardive && !!x.onyva.acomptePayeLe } } },
     "annulée sur ONYVA" + (tardive ? " (tardive : " + indemnite.toFixed(2) + " € au chauffeur, acompte conservé)" : x.onyva.acomptePayeLe ? " (plus de 24 h avant : acompte à rembourser)" : ""), now));
-  const pa = await parRef(st, p.onyva.acompteRef);
+  const pa = p.onyva.acompteRef ? await parRef(st, p.onyva.acompteRef) : null;
   if (pa && ["en_attente", "expire"].includes(pa.statut)) {
     if (pa.sessionActive) { try { await expirerSession(pa.sessionActive); } catch { /* fermée */ } }
     await modifier(st, pa.jeton, (x) => (["en_attente", "expire"].includes(x.statut) ? note({ ...x, statut: "annule", sessionActive: null }, "acompte annulé", now) : null));

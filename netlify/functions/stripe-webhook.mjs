@@ -79,7 +79,12 @@ async function traiter(st, ev, now) {
       try { if (n.acompteDe) await acomptePaye(n, now); else if (n.onyva) await soldePaye(n, "lien"); }
       catch (e) { console.error("ONYVA :", String(e && e.message).slice(0, 60)); }
       if (D && D.client && D.client.email) await envoyerUneFois(st, n, "client_paiement_recu", mailPaiementRecu(D, n), D.client.email, now);
-      await envoyerUneFois(st, n, "elev8_paiement_recu", n.surPlace
+      const eu = (c) => (c / 100).toFixed(2).replace(".", ",") + " €";
+      await envoyerUneFois(st, n, "elev8_paiement_recu", n.acompteDe
+        ? alerteElev8(D, n, "Acompte reçu — course confiée sur ONYVA", ["Le client a payé l'acompte de " + eu(n.montantCents) + " (course " + n.acompteDe + ").", "La course est confirmée sur ONYVA : le chauffeur peut partir à l'heure prévue, le client reçoit son code de prise en charge.", "Rien à faire de votre côté."], lienDocuments(n))
+        : n.onyva
+        ? alerteElev8(D, n, "Solde reçu — course confiée sur ONYVA", ["Le client a payé le solde de " + eu(n.montantCents) + " à bord par le lien ELEV8.", "Le chauffeur termine la course dans ONYVA. Vous lui versez sa part le lundi."], lienDocuments(n))
+        : n.surPlace
         ? alerteElev8(D, n, "Paiement reçu — course sur place", ["Le paiement est confirmé par Stripe.", "Course saisie depuis /chauffeur : chauffeur déjà confirmé. Pensez à « Course terminée » à l'arrivée."], lienDocuments(n))
         : alerteElev8(D, n, "Paiement reçu — course à attribuer",
         ["Le paiement est confirmé par Stripe.", "Statut : Payée — en attente d'attribution.", "HUBER : transmission automatique dès que son API sera disponible ; d'ici là, confirmez le chauffeur dans /documents."], lienDocuments(n)), "elev8", now);

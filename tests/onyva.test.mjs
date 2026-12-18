@@ -280,4 +280,58 @@ await t("ONYVA injoignable à la publication : échec affiché, nouvelle tentati
   assert.equal(r.status, 200, JSON.stringify(r.j)); assert.equal(r.j.course.onyva.etat, "publiee");
 });
 
+
+await t("diffusion et type de chauffeur transmis à ONYVA ; par défaut : tout ONYVA, taxi ou VTC", async () => {
+  const c = await nouvelle({ quand: "plus_tard", date: jourPlus(4), heure: "09:00" });
+  appels.length = 0;
+  const r = await ch({ action: "onyva-confier", ref: c.ref, paiement: "carte", diffusion: "reseau_seul", typeChauffeur: "taxi" });
+  assert.equal(r.status, 200, JSON.stringify(r.j));
+  const pub = appels.find((a) => a.action === "publier");
+  assert.equal(pub.b.diffusion, "reseau_seul"); assert.equal(pub.b.typeChauffeur, "taxi");
+  assert.equal(r.j.course.onyva.diffusion, "reseau_seul"); assert.equal(r.j.course.onyva.typeChauffeur, "taxi");
+  const c2 = await nouvelle({ quand: "plus_tard", date: jourPlus(4), heure: "10:00" }); appels.length = 0;
+  await ch({ action: "onyva-confier", ref: c2.ref, paiement: "carte", diffusion: "nimporte", typeChauffeur: "x" });
+  const p2 = appels.find((a) => a.action === "publier"); assert.equal(p2.b.diffusion, "onyva"); assert.equal(p2.b.typeChauffeur, "indifferent");
+});
+await t("conventionnée : pas d'acompte ni de lien ELEV8, le taxi encaisse tout et doit 10 % de commission ; fin de course sans lien partenaire", async () => {
+  const c = await nouvelle({ quand: "plus_tard", date: jourPlus(6), heure: "08:30" });
+  appels.length = 0;
+  const r = await ch({ action: "onyva-confier", ref: c.ref, paiement: "carte", typeChauffeur: "conventionne", diffusion: "onyva" });
+  assert.equal(r.status, 200, JSON.stringify(r.j));
+  const pub = appels.find((a) => a.action === "publier");
+  assert.equal(pub.b.paiement, "conventionne"); assert.equal(pub.b.acompte, 0); assert.equal(pub.b.typeChauffeur, "conventionne");
+  assert.equal(await dossier(c.ref + "-A"), null, "pas de dossier d'acompte");
+  const O = r.j.course.onyva; assert.equal(O.mode, "conventionne"); assert.equal(O.acompte, 0); assert.equal(O.commission, 10);
+  envoyes.length = 0;
+  const e = await evt({ evenement: "acceptee", ref: c.ref, onyva: { id: "cv1", ref: "C-90" }, statut: "acceptee", le: new Date(NOW).toISOString(), chauffeur: chauffeurOnyva });
+  assert.equal(e.status, 200); assert.equal(e.j.lienEncaissement, undefined); assert.equal(e.j.lienAcompte, undefined);
+  let v = (await ch({ action: "etat", ref: c.ref })).j.course;
+  assert.equal(v.onyva.etat, "chauffeur"); assert.ok(!v.partenaire || v.partenaire.retire, "pas de lien partenaire");
+  assert.ok(envoyes.some((m) => /Taxi conventionné trouvé/.test(m.subject) && /10,00 €/.test(m.text)));
+  assert.equal((await evt({ evenement: "terminee", ref: c.ref, onyva: { id: "cv1", ref: "C-90" }, statut: "validee", le: new Date(NOW + 1).toISOString() })).status, 200);
+  v = (await ch({ action: "etat", ref: c.ref })).j.course; assert.equal(v.onyva.etat, "terminee");
+});
+await t("page partenaire d'une course ONYVA : mode terminal de paiement (solde, QR code, espèces) sans étapes", async () => {
+  const c = await nouvelle({ quand: "plus_tard", date: jourPlus(7), heure: "15:00" });
+  await ch({ action: "onyva-confier", ref: c.ref, paiement: "carte" });
+  const e = await evt({ evenement: "acceptee", ref: c.ref, onyva: { id: "tp1", ref: "C-91" }, statut: "acceptee", le: new Date(NOW).toISOString(), chauffeur: chauffeurOnyva });
+  const v = (await pa(jetonDe(e.j.lienEncaissement), "etat")).j.course;
+  assert.ok(v.onyva && v.onyva.mode === "carte"); assert.equal(v.montant, 70); assert.ok(v.paiement.lien, "lien de paiement disponible sans « arrivé »");
+  // acompte puis solde payés ; fin de course dans ONYVA après l'heure prévue → réalisée sur le site
+  await payerLien("/payer/" + (await dossier(c.ref + "-A")).jeton);
+  await payerLien(new URL(v.paiement.lien).pathname);
+  const sauve = NOW; NOW = Date.parse(jourPlus(7) + "T14:40:00Z");
+  assert.equal((await evt({ evenement: "terminee", ref: c.ref, onyva: { id: "tp1", ref: "C-91" }, statut: "validee", le: new Date(NOW).toISOString() })).status, 200);
+  const f = (await ch({ action: "etat", ref: c.ref })).j.course; NOW = sauve;
+  assert.equal(f.onyva.etat, "terminee"); assert.equal(f.etape, "realisee", "course réalisée sur le site");
+});
+await t("e-mails ELEV8 : « Acompte reçu — course confiée sur ONYVA » (et non « course sur place »)", async () => {
+  const c = await nouvelle({ quand: "plus_tard", date: jourPlus(8), heure: "15:00" });
+  await ch({ action: "onyva-confier", ref: c.ref, paiement: "carte" });
+  envoyes.length = 0;
+  await payerLien("/payer/" + (await dossier(c.ref + "-A")).jeton);
+  assert.ok(envoyes.some((m) => /Acompte reçu — course confiée sur ONYVA/.test(m.subject)), envoyes.map((m) => m.subject).join(" | "));
+  assert.ok(!envoyes.some((m) => /course sur place/.test(m.subject)));
+});
+
 console.log("\n" + ok + " test(s) réussi(s)");

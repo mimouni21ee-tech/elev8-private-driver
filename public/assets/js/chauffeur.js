@@ -384,7 +384,13 @@
       "Votre lien (à garder pour la course) : " + c.partenaire.lien].join("\n");
   }
   /* ---------- Course confiée sur ONYVA ---------- */
-  function choixOnyva() { var r = document.querySelector('input[name="oPaiement"]:checked'); return r ? r.value : "carte"; }
+  function radio(nom, def) { var r = document.querySelector('input[name="' + nom + '"]:checked'); return r ? r.value : def; }
+  function choixOnyva() { return radio("oPaiement", "carte"); }
+  function typeOnyva() { return radio("oType", "indifferent"); }
+  function diffOnyva() { return radio("oDiffusion", "onyva"); }
+  var DIFF_AIDE = { onyva: "Tous les chauffeurs ONYVA vérifiés (Premium en premier) : la course part le plus vite possible.",
+    reseau_prio: "Votre réseau de confiance la voit seul pendant 5 minutes, puis elle s'ouvre à tout ONYVA si personne ne l'a prise.",
+    reseau_seul: "Seuls les chauffeurs de votre réseau de confiance la voient : elle ne sort jamais du cercle (clients exigeants)." };
   function calculOnyva(prix, mode) {
     var ac = Math.round(prix * (mode === "especes" ? 10 : 30)) / 100, com = Math.round(prix * 10) / 100;
     return { acompte: ac, solde: Math.round((prix - ac) * 100) / 100, part: Math.round((prix - com) * 100) / 100 };
@@ -401,6 +407,14 @@
     if ($("#cOnyva").hidden) return;
     $("#oForm").hidden = !formOk; $("#oSuivi").hidden = !O || formOk;
     if (formOk) {
+      var conv = typeOnyva() === "conventionne", comC = Math.round(c.montant * 10) / 100;
+      $("#oDiffAide").textContent = DIFF_AIDE[diffOnyva()];
+      $("#oPaieBloc").hidden = conv;
+      if (conv) {
+        $("#oCalcul").innerHTML = "Course conventionnée : <b>pas d'acompte</b>, le taxi encaisse la totalité (CPAM ou patient) · il vous doit <b>" + eur(comC) + "</b> de commission (à lui facturer)";
+        $("#oAide").textContent = "Seuls les taxis conventionnés la voient. Quand l'un d'eux accepte, le client reçoit par SMS le chauffeur et son code de prise en charge.";
+        return;
+      }
       var k = calculOnyva(c.montant, choixOnyva()), imm = Date.parse(c.priseEnCharge) - Date.now() < 2 * 3600e3;
       $("#oCalcul").innerHTML = choixOnyva() === "especes"
         ? "Acompte <b>" + eur(k.acompte) + "</b> par carte (votre part) · solde <b>" + eur(k.solde) + "</b> en espèces au chauffeur · rien à reverser"
@@ -416,22 +430,24 @@
       terminee: "Course terminée par le chauffeur ONYVA", annulee: "Annulée sur ONYVA" + (O.annulation && O.annulation.motif === "acompte_non_paye" ? " : acompte non payé" : ""),
       echec_publication: "ONYVA n'a pas accepté la course : " + esc(O.erreur || "")
     };
-    $("#oEtat").innerHTML = (et[O.etat] || esc(O.etat)) + "<br><span class=\"ch-muted ch-petit\">Client " + (O.mode === "especes" ? "en espèces" : "par carte") + " · acompte " + eur(O.acompte) + (O.acomptePaye ? " payé ✓" : " à payer") + " · solde à bord " + eur(O.solde) + "</span>";
-    $("#oEtapes").innerHTML = [["Acompte payé", O.acomptePaye], ["Publiée sur ONYVA", ["publiee", "chauffeur", "terminee"].indexOf(O.etat) >= 0 || !!O.refOnyva], ["Chauffeur trouvé", !!ch], ["Terminée", O.etat === "terminee" || fini]]
+    var conv = O.mode === "conventionne", DIFF = { onyva: "tout ONYVA", reseau_prio: "votre réseau d'abord", reseau_seul: "votre réseau seulement" }, TYP = { indifferent: "taxi ou VTC", taxi: "taxi", conventionne: "taxi conventionné" };
+    $("#oEtat").innerHTML = (et[O.etat] || esc(O.etat)) + "<br><span class=\"ch-muted ch-petit\">" + (conv ? "Course conventionnée · pas d'acompte" : "Client " + (O.mode === "especes" ? "en espèces" : "par carte") + " · acompte " + eur(O.acompte) + (O.acomptePaye ? " payé ✓" : " à payer") + " · solde à bord " + eur(O.solde)) + " · " + (TYP[O.typeChauffeur] || "taxi ou VTC") + " · " + (DIFF[O.diffusion] || "tout ONYVA") + "</span>";
+    $("#oEtapes").innerHTML = (conv ? [] : [["Acompte payé", O.acomptePaye]]).concat([ ["Publiée sur ONYVA", ["publiee", "chauffeur", "terminee"].indexOf(O.etat) >= 0 || !!O.refOnyva], ["Chauffeur trouvé", !!ch], ["Terminée", O.etat === "terminee" || fini]])
       .map(function (e) { return '<li class="' + (e[1] ? "is-fait" : "") + '"><span>' + esc(e[0]) + "</span><b>" + (e[1] ? "✓" : "—") + "</b></li>"; }).join("");
     var A = O.annulation;
     $("#oComptes").textContent = A ? (A.tardive ? "Annulation tardive : acompte conservé, vous versez " + eur(A.indemnite) + " de dédommagement au chauffeur." : A.aRembourser ? "Plus de 24 h avant : remboursez l'acompte au client (dans /documents)." : "")
+      : conv ? "Le taxi encaisse " + eur(O.prix) + " : il vous doit " + eur(O.commission) + " de commission, à lui facturer."
       : (O.mode === "especes" ? "Le chauffeur encaisse " + eur(O.solde) + " en espèces : rien à lui reverser." : "Le client paie " + eur(O.solde) + " par votre lien à bord : vous versez " + eur(O.part) + " au chauffeur (lundi).");
-    var attente = !O.acomptePaye && ["attente_acompte", "publiee", "chauffeur"].indexOf(O.etat) >= 0;
+    var attente = !conv && !O.acomptePaye && ["attente_acompte", "publiee", "chauffeur"].indexOf(O.etat) >= 0;
     $("#oAcompteBtns").hidden = !attente;
     if (attente) $("#oSmsAcompte").href = lienSms((c.client && c.client.telephone) || "", texteAcompte(c));
     $("#oRepublier").hidden = O.etat !== "echec_publication";
   }
-  document.querySelectorAll('input[name="oPaiement"]').forEach(function (r) { r.addEventListener("change", function () { if (etat.course) rendreOnyva(etat.course); }); });
+  document.querySelectorAll('input[name="oPaiement"], input[name="oType"], input[name="oDiffusion"]').forEach(function (r) { r.addEventListener("change", function () { if (etat.course) rendreOnyva(etat.course); }); });
   $("#oConfier").addEventListener("click", function () {
     var c = etat.course; if (!c) return;
     var b = $("#oConfier"); occupe(b, true); msg($("#oMsg"), "Envoi à ONYVA…", true);
-    api("onyva-confier", { ref: c.ref, paiement: choixOnyva() }).then(function (j) {
+    api("onyva-confier", { ref: c.ref, paiement: choixOnyva(), typeChauffeur: typeOnyva(), diffusion: diffOnyva() }).then(function (j) {
       occupe(b, false);
       if (!j.ok) { msg($("#oMsg"), j.message || "Impossible de confier la course."); if (j.course) rendreCourse(j.course); return; }
       msg($("#oMsg"), j.lienAcompte ? "Envoyez maintenant le lien d'acompte au client." : "Course publiée sur ONYVA.", true);

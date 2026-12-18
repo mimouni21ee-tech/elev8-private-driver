@@ -152,7 +152,7 @@ export default async (req, context) => {
       }
       case "onyva-confier": {
         if (!refOk) return json(400, { ok: false, message: "Référence invalide." });
-        const r = await confierOnyva({ ref, paiement: b.paiement, origine: url.origin, now });
+        const r = await confierOnyva({ ref, paiement: b.paiement, diffusion: b.diffusion, typeChauffeur: b.typeChauffeur, origine: url.origin, now });
         return r.erreur ? ko(r) : ok(r);
       }
       case "onyva-republier": {

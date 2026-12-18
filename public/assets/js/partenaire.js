@@ -37,7 +37,7 @@
     course = c;
     $("#vErreur").hidden = true; $("#vCourse").hidden = false;
     var E = c.etapes || {}, P = c.paiement || {}, C = c.client || {};
-    var paye = P.statut === "paye";
+    var paye = P.statut === "paye", tpe = !!c.onyva;
     $("#cRef").textContent = c.ref;
     var chip = c.termine ? ["Terminée", "ok"] : paye ? ["Payée", "ok"] : E.arriveLe ? ["À encaisser", "att"] : E.aBordLe ? ["Client à bord", "att"] : ["À venir", "att"];
     $("#cStatut").textContent = chip[0]; $("#cStatut").className = "ch-chip ch-chip--" + chip[1];
@@ -49,9 +49,12 @@
     $("#cGps").href = "https://www.google.com/maps/dir/?api=1&destination=" + encodeURIComponent(E.aBordLe ? c.destination : c.depart);
     $("#cGps").textContent = E.aBordLe ? "Itinéraire (dépose)" : "Itinéraire (prise en charge)";
 
-    $("#bBord").hidden = !!E.aBordLe || paye || c.termine;
-    $("#bArrive").hidden = !E.aBordLe || !!E.arriveLe || paye || c.termine;
-    var encaisser = !!E.arriveLe && !paye && !c.termine;
+    // course ONYVA : mode « terminal de paiement » (solde, QR code, SMS, espèces) ; les étapes se font dans ONYVA
+    $("#bBord").hidden = tpe || !!E.aBordLe || paye || c.termine;
+    $("#bArrive").hidden = tpe || !E.aBordLe || !!E.arriveLe || paye || c.termine;
+    var encaisser = (tpe || !!E.arriveLe) && !paye && !(c.termine && !tpe);
+    $("#cContact").hidden = tpe;
+    if (tpe && !paye) { $("#cStatut").textContent = "Solde à encaisser"; $("#cStatut").className = "ch-chip ch-chip--att"; }
     $("#bPayer").hidden = !encaisser;
     if (encaisser) {
       if (P.lien) {
@@ -66,9 +69,11 @@
       }
     }
     reveil(encaisser);
-    $("#bPaye").hidden = !paye || c.termine;
+    $("#bPaye").hidden = !paye || (c.termine && !tpe);
+    $("#btnTerminer").hidden = tpe;
+    if (tpe) $("#tpeFin").hidden = !paye || c.termine;
     if (paye) $("#payeTxt").textContent = "✓ Payée " + (P.moyen === "espèces" ? "en espèces (déclaré)" : "par carte sur le compte ELEV8") + (P.payeLe ? " à " + heure(P.payeLe) : "") + " — " + eur(c.montant);
-    $("#bFini").hidden = !c.termine;
+    $("#bFini").hidden = !c.termine || tpe;
     if (c.termine && E.termineLe) $("#finiTxt").textContent = "Course terminée à " + heure(E.termineLe) + ". Merci !";
 
     clearInterval(suivi); suivi = null;

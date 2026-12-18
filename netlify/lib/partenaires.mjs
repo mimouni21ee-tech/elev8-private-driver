@@ -109,7 +109,9 @@ export async function vuePartenaire(p, now = P.now()) {
     paiement: { statut: paye ? "paye" : p.statut === "en_cours" ? "en_cours" : p.statut === "a_verifier" ? "a_verifier" : ["en_attente"].includes(p.statut) ? "a_payer" : "indisponible",
       moyen: p.horsStripe ? (p.horsStripe.moyen === MOYEN_ESPECES_PARTENAIRE ? "espèces" : p.horsStripe.moyen) : (paye ? "carte (en ligne)" : null), payeLe: p.payeLe || null,
       lien: p.statut === "en_attente" && p.origine ? p.origine + "/payer/" + p.jeton : "" },
-    termine: p.etape === "realisee"
+    termine: p.etape === "realisee" || !!(p.onyva && p.onyva.etat === "terminee"),
+    // course venue d'ONYVA : la page sert seulement à encaisser le solde (les étapes se font dans ONYVA)
+    onyva: p.onyva ? { mode: p.onyva.mode } : null
   };
 }
 export async function lirePourPartenaire({ t, now = P.now() }) {

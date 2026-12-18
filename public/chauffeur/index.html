@@ -146,10 +146,25 @@
     <div class="ch-card ch-stack" id="cOnyva" hidden>
       <p class="ch-lab">Confier sur ONYVA</p>
       <div id="oForm" class="ch-stack">
-        <p class="ch-muted ch-petit">Le client règle le solde à bord :</p>
-        <div class="ch-seg" role="radiogroup" aria-label="Paiement du client">
-          <label><input type="radio" name="oPaiement" value="carte" checked><span>Par carte</span></label>
-          <label><input type="radio" name="oPaiement" value="especes"><span>En espèces</span></label>
+        <p class="ch-muted ch-petit">Chauffeur demandé :</p>
+        <div class="ch-seg ch-seg--chips" role="radiogroup" aria-label="Type de chauffeur">
+          <label><input type="radio" name="oType" value="indifferent" checked><span>Taxi ou VTC</span></label>
+          <label><input type="radio" name="oType" value="taxi"><span>Taxi</span></label>
+          <label><input type="radio" name="oType" value="conventionne"><span>Taxi conventionné</span></label>
+        </div>
+        <p class="ch-muted ch-petit">Proposer à :</p>
+        <div class="ch-seg ch-seg--chips" role="radiogroup" aria-label="Chauffeurs à qui proposer la course">
+          <label><input type="radio" name="oDiffusion" value="onyva" checked><span>Tout ONYVA</span></label>
+          <label><input type="radio" name="oDiffusion" value="reseau_prio"><span>Mon réseau d'abord</span></label>
+          <label><input type="radio" name="oDiffusion" value="reseau_seul"><span>Mon réseau seul</span></label>
+        </div>
+        <p class="ch-muted ch-petit" id="oDiffAide"></p>
+        <div id="oPaieBloc" class="ch-stack">
+          <p class="ch-muted ch-petit">Le client règle le solde à bord :</p>
+          <div class="ch-seg" role="radiogroup" aria-label="Paiement du client">
+            <label><input type="radio" name="oPaiement" value="carte" checked><span>Par carte</span></label>
+            <label><input type="radio" name="oPaiement" value="especes"><span>En espèces</span></label>
+          </div>
         </div>
         <p class="ch-trajet" id="oCalcul"></p>
         <button type="button" class="ch-btn ch-btn--or" id="oConfier">Confier sur ONYVA</button>
