@@ -73,8 +73,8 @@
         </div>
         <div class="ch-row ch-row--2">
           <div class="ch-seg" role="radiogroup" aria-label="Véhicule">
-            <label><input type="radio" name="vehicule" value="confort" checked><span>Tesla</span></label>
-            <label><input type="radio" name="vehicule" value="van"><span>Classe V</span></label>
+            <label><input type="radio" name="vehicule" value="confort" checked><span>Confort · 4 places</span></label>
+            <label><input type="radio" name="vehicule" value="van"><span>Van · 7 places</span></label>
           </div>
           <label class="ch-field"><span class="ch-lab">Passagers</span>
             <select id="passagers"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option></select>
@@ -140,6 +140,32 @@
       <p class="ch-prix" id="cMontant"></p>
       <p class="ch-trajet" id="cTrajet"></p>
       <p class="ch-muted ch-petit" id="cJustif"></p>
+    </div>
+
+    <!-- Course confiée sur ONYVA : acompte par carte, chauffeur trouvé sur le réseau, solde à bord -->
+    <div class="ch-card ch-stack" id="cOnyva" hidden>
+      <p class="ch-lab">Confier sur ONYVA</p>
+      <div id="oForm" class="ch-stack">
+        <p class="ch-muted ch-petit">Le client règle le solde à bord :</p>
+        <div class="ch-seg" role="radiogroup" aria-label="Paiement du client">
+          <label><input type="radio" name="oPaiement" value="carte" checked><span>Par carte</span></label>
+          <label><input type="radio" name="oPaiement" value="especes"><span>En espèces</span></label>
+        </div>
+        <p class="ch-trajet" id="oCalcul"></p>
+        <button type="button" class="ch-btn ch-btn--or" id="oConfier">Confier sur ONYVA</button>
+        <p class="ch-muted ch-petit" id="oAide"></p>
+      </div>
+      <div id="oSuivi" class="ch-stack" hidden>
+        <p class="ch-trajet" id="oEtat"></p>
+        <ol class="ch-etapes" id="oEtapes"></ol>
+        <p class="ch-ok" id="oComptes"></p>
+        <div class="ch-row ch-row--2" id="oAcompteBtns">
+          <a class="ch-btn ch-btn--or" id="oSmsAcompte" href="#">Envoyer l'acompte (SMS)</a>
+          <button type="button" class="ch-btn" id="oCopierAcompte">Copier le lien</button>
+        </div>
+        <button type="button" class="ch-btn" id="oRepublier" hidden>Réessayer la publication</button>
+      </div>
+      <p class="ch-msg" id="oMsg" role="alert"></p>
     </div>
 
     <!-- Course confiée à un chauffeur partenaire : lien unique, prix fixé par ELEV8 -->
@@ -214,8 +240,8 @@
     <form id="cptPrepa" class="cpt-prepa" novalidate>
       <div class="cpt-prepa-haut">
         <div class="ch-seg cpt-vehicule" role="radiogroup" aria-label="Véhicule">
-          <label><input type="radio" name="cptVehicule" value="confort" checked><span>Tesla</span></label>
-          <label><input type="radio" name="cptVehicule" value="van"><span>Classe V</span></label>
+          <label><input type="radio" name="cptVehicule" value="confort" checked><span>Confort · 4 places</span></label>
+          <label><input type="radio" name="cptVehicule" value="van"><span>Van · 7 places</span></label>
         </div>
       </div>
       <button type="submit" class="cpt-depart" id="cptGo">Départ</button>

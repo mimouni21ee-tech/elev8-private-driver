@@ -20,6 +20,7 @@ import { LIBELLE_CATEGORIE, categorie } from "./estimation.mjs";
 import { prixTaxi, periodeTaxi, distanceRoute, TAXI } from "./tarif-taxi.mjs";
 import { libelleCourse, descriptionCourse, confirmerRealisation } from "./actions-paiement.mjs";
 import { resumePartenaire, MOYEN_ESPECES_PARTENAIRE } from "./partenaires.mjs";
+import { vue as vueOnyva, annulerOnyva } from "./onyva.mjs";
 
 export const deps = { fetch: (...a) => fetch(...a), reverse: null };
 export const MOYENS = ["carte bancaire (Tap to Pay Indy)", "carte bancaire (TPE)", "espèces"];
@@ -197,6 +198,9 @@ export async function annuler({ ref, now = P.now() }) {
   const p = await parRef(st, ref);
   if (!p || !p.surPlace) return { erreur: [404, "Course introuvable."] };
   if (!["en_attente", "expire"].includes(p.statut)) return { erreur: [409, p.statut === "paye" || p.statut === "rembourse_partiel" ? "Course payée : pour rembourser, passez par /documents (paiement en ligne) ou par le même moyen (TPE, espèces)." : "Course déjà annulée ou en cours de paiement."] };
+  // course confiée sur ONYVA : annulée aussi là-bas (dédommagement du chauffeur si moins de 24 h avant, acompte payé)
+  let onyva = null;
+  if (p.onyva && !["annulee", "terminee"].includes(p.onyva.etat)) { onyva = await annulerOnyva(p, { motif: "Réservation annulée par ELEV8", now }); if (!onyva.ok) return { erreur: [502, "ONYVA n'a pas pu être prévenu (" + onyva.message + ") : réessayez."] }; }
   if (p.sessionActive && stripeActif()) { try { await expirerSession(p.sessionActive); } catch { /* déjà fermée */ } }
   const r = await modifier(st, p.jeton, (x) => (["en_attente", "expire"].includes(x.statut) ? note({ ...x, statut: "annule", etape: "annulee", sessionActive: null }, "course sur place annulée avant paiement", now) : null));
   if (!r.change) return { erreur: [409, "La course a changé entre-temps."] };
@@ -220,7 +224,7 @@ export async function fiche(p, now = P.now()) {
       distanceKm: D.estimation && D.estimation.distanceKm } : null,
     ajustement: D && D.surPlace ? D.surPlace.ajustement : null, prixGrille: D && D.surPlace ? D.surPlace.prixGrille : null,
     taxi: D && D.surPlace ? D.surPlace.taxi || null : null,
-    partenaire: resumePartenaire(p) };
+    partenaire: resumePartenaire(p), onyva: vueOnyva(p) };
 }
 export async function lire({ ref, now = P.now() }) {
   const p = await parRef(magasin(), ref);

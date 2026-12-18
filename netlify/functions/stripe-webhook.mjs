@@ -18,6 +18,7 @@
 import { stripeActif, verifierSignature, lireSession, lireCharge } from "../lib/stripe.mjs";
 import { retenirContexte } from "../lib/environnement.mjs";
 import { magasin, parCle, lire, modifier, appliquerSession, appliquerEchecDiffere, appliquerCharge, deps as P } from "../lib/paiements.mjs";
+import { acomptePaye, soldePaye } from "../lib/onyva.mjs";
 import { mailPaiementRecu, alerteElev8 } from "../lib/courriels.mjs";
 import { envoyerUneFois, demandeDe, lienDocuments } from "../lib/notifications.mjs";
 import { facturerPaiement, facturerRemboursement } from "../lib/facturation.mjs";
@@ -74,6 +75,9 @@ async function traiter(st, ev, now) {
     if (n.paymentIntent) await st.setJSON("pi/" + n.paymentIntent, { jeton: n.jeton });
     const D = await demandeDe(n, now);
     if (n.statut === "paye" && r.change && r.avant && r.avant.statut !== "paye") {
+      // courses confiées sur ONYVA : acompte (publication / confirmation) ou solde payé par le lien (isolé : ne bloque jamais la confirmation)
+      try { if (n.acompteDe) await acomptePaye(n, now); else if (n.onyva) await soldePaye(n, "lien"); }
+      catch (e) { console.error("ONYVA :", String(e && e.message).slice(0, 60)); }
       if (D && D.client && D.client.email) await envoyerUneFois(st, n, "client_paiement_recu", mailPaiementRecu(D, n), D.client.email, now);
       await envoyerUneFois(st, n, "elev8_paiement_recu", n.surPlace
         ? alerteElev8(D, n, "Paiement reçu — course sur place", ["Le paiement est confirmé par Stripe.", "Course saisie depuis /chauffeur : chauffeur déjà confirmé. Pensez à « Course terminée » à l'arrivée."], lienDocuments(n))

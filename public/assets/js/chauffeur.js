@@ -49,7 +49,7 @@
   }
   function afficherLock(t) { montrer("vueLock"); msg($("#lockMsg"), t || ""); }
   function ouvert(j) {
-    etat.stripe = !!j.stripe; etat.moyens = j.moyens || [];
+    etat.stripe = !!j.stripe; etat.moyens = j.moyens || []; etat.onyva = !!j.onyva;
     if (j.tarifs) { etat.tarifs = j.tarifs; afficherTarifs(); }
     $("#badgeTest").hidden = !j.test;
     if (window.Compteur && window.Compteur.reprendre()) return;      // course au compteur en cours : on la reprend
@@ -97,6 +97,9 @@
   });
   ["#f-from", "#f-to", "#passagers", "#date", "#heure"].forEach(function (s) { $(s).addEventListener("change", invaliderPrix); });
   document.querySelectorAll('input[name="vehicule"]').forEach(function (r) { r.addEventListener("change", invaliderPrix); });
+  // 5 passagers et plus : Van obligatoire (Confort = 4 places)
+  $("#passagers").addEventListener("change", function () { if (+$("#passagers").value > 4) { var v = document.querySelector('input[name="vehicule"][value="van"]'); if (v && !v.checked) { v.checked = true; invaliderPrix(); } } });
+  document.querySelector('input[name="vehicule"][value="confort"]').addEventListener("change", function () { if (+$("#passagers").value > 4) { $("#passagers").value = "4"; } });
   function invaliderPrix() {
     etat.periodeManuelle = false;
     if (!etat.estimation) return;
@@ -250,9 +253,12 @@
     return "le " + jourFr(iso);
   }
   function voiture(c) {
+    var O = c.onyva && c.onyva.chauffeur;
+    if (O) return [O.vehicule, O.couleur, O.plaque].filter(Boolean).join(" ");      // véhicule réel du chauffeur ONYVA
     var v = ((c.trajet && c.trajet.vehicule) || "").split(" — ")[0];
     return /van/i.test(v) ? "Mercedes Classe V" : "Tesla Model Y";
   }
+  function chauffeurNom(c) { var O = c.onyva && c.onyva.chauffeur; return O && O.prenom ? O.prenom : (MC.chauffeur || "David"); }
   function eurSms(m) { return Math.round(m * 100) % 100 ? eur(m) : String(Math.round(m)) + " €"; }
   function lienSms(tel, texte) { return "sms:" + (tel || "") + "?&body=" + encodeURIComponent(texte); }
   function texteConfirmation(c) {
@@ -279,7 +285,7 @@
   function texteRappel(c) {
     var T = c.trajet || {}, C = c.client || {};
     return "Bonjour " + (C.prenom || C.nom || "") + ", petit rappel de votre trajet ELEV8 " + quandFr(c.priseEnCharge) + " à " + hFr(c.priseEnCharge) + " : " +
-      (T.depart || "") + " → " + (T.destination || "") + ". " + (c.partenaire ? "Votre chauffeur ELEV8" : (MC.chauffeur || "David")) + " vous attendra à l'heure prévue (" + voiture(c) + " noire). " +
+      (T.depart || "") + " → " + (T.destination || "") + ". " + (c.onyva && c.onyva.chauffeur ? "Votre chauffeur " + chauffeurNom(c) : c.partenaire ? "Votre chauffeur ELEV8" : (MC.chauffeur || "David")) + " vous attendra à l'heure prévue (" + voiture(c) + (c.onyva && c.onyva.chauffeur ? "" : " noire") + "). " +
       "Une question ? " + (CT.telephoneAffiche || "") + ". Réf. " + c.ref;
   }
   function texteAvis(c) {
@@ -329,10 +335,12 @@
       (c.ajustement ? " — prix ajusté (grille " + (c.ajustement.de != null ? eur(c.ajustement.de) : "—") + ") : " + c.ajustement.motif : "");
 
     rendreMessages(c);
+    rendreOnyva(c);
     rendrePartenaire(c);
     var aPayer = ["en_attente", "expire"].indexOf(c.statut) >= 0, paye = PAYE.indexOf(c.statut) >= 0;
-    $("#cPayer").hidden = !(c.statut === "en_attente" || c.statut === "en_cours") || !!c.partenaire;   // confiée : le partenaire encaisse avec son lien
-    $("#cAutre").hidden = !aPayer || !!c.partenaire;
+    var surOnyva = !!(c.onyva && c.onyva.etat !== "annulee");
+    $("#cPayer").hidden = !(c.statut === "en_attente" || c.statut === "en_cours") || !!c.partenaire || surOnyva;   // confiée : le partenaire encaisse avec son lien
+    $("#cAutre").hidden = !aPayer || !!c.partenaire || surOnyva;
     $("#cPaye").hidden = !(paye || c.statut === "a_verifier");
     $("#cAnnuler").hidden = !aPayer;
 
@@ -375,10 +383,74 @@
       "Prix fixe : " + eurSms(c.montant) + " TTC — payé à bord par le lien ELEV8 (non modifiable).",
       "Votre lien (à garder pour la course) : " + c.partenaire.lien].join("\n");
   }
+  /* ---------- Course confiée sur ONYVA ---------- */
+  function choixOnyva() { var r = document.querySelector('input[name="oPaiement"]:checked'); return r ? r.value : "carte"; }
+  function calculOnyva(prix, mode) {
+    var ac = Math.round(prix * (mode === "especes" ? 10 : 30)) / 100, com = Math.round(prix * 10) / 100;
+    return { acompte: ac, solde: Math.round((prix - ac) * 100) / 100, part: Math.round((prix - com) * 100) / 100 };
+  }
+  function texteAcompte(c) {
+    var O = c.onyva, C = c.client || {};
+    return "Bonjour " + ([C.prenom, C.nom].filter(Boolean).join(" ") || "") + ", pour confirmer votre trajet ELEV8 du " + jourFr(c.priseEnCharge) + " à " + hFr(c.priseEnCharge) +
+      ", merci de régler l'acompte de " + eurSms(O.acompte) + " par carte : " + location.origin + O.acompteLien + "\nLe solde (" + eurSms(O.solde) + ") se règle à bord" + (O.mode === "especes" ? " en espèces." : " par carte.") + " Réf. " + c.ref;
+  }
+  function rendreOnyva(c) {
+    var O = c.onyva, annule = ["annule", "remplace", "rembourse"].indexOf(c.statut) >= 0 && !O, fini = c.etape === "realisee";
+    var formOk = etat.onyva && c.statut === "en_attente" && !(c.partenaire) && (!O || O.etat === "annulee") && !fini;
+    $("#cOnyva").hidden = annule || (!O && !formOk);
+    if ($("#cOnyva").hidden) return;
+    $("#oForm").hidden = !formOk; $("#oSuivi").hidden = !O || formOk;
+    if (formOk) {
+      var k = calculOnyva(c.montant, choixOnyva()), imm = Date.parse(c.priseEnCharge) - Date.now() < 2 * 3600e3;
+      $("#oCalcul").innerHTML = choixOnyva() === "especes"
+        ? "Acompte <b>" + eur(k.acompte) + "</b> par carte (votre part) · solde <b>" + eur(k.solde) + "</b> en espèces au chauffeur · rien à reverser"
+        : "Acompte <b>" + eur(k.acompte) + "</b> par carte · solde <b>" + eur(k.solde) + "</b> par votre lien à bord · vous reversez <b>" + eur(k.part) + "</b> au chauffeur";
+      $("#oAide").textContent = imm ? "Course dans moins de 2 h : envoyez le lien d'acompte au client pendant l'appel ; la course part sur ONYVA dès qu'il est payé."
+        : "La course part sur ONYVA tout de suite. Quand un chauffeur accepte, le client reçoit par SMS le chauffeur et le lien de l'acompte (30 min pour payer).";
+      return;
+    }
+    var ch = O.chauffeur, et = {
+      attente_acompte: "En attente de l'acompte du client : la course part sur ONYVA dès qu'il est payé.",
+      publication: "Publication en cours…", publiee: "Publiée sur ONYVA" + (O.refOnyva ? " (" + O.refOnyva + ")" : "") + " · en attente d'un chauffeur",
+      chauffeur: "Chauffeur : <b>" + esc(ch ? [ch.prenom, ch.societe ? "(" + ch.societe + ")" : ""].join(" ") : "") + "</b> · " + esc(ch ? [ch.vehicule, ch.couleur, ch.plaque].filter(Boolean).join(" ") : "") + (ch && ch.telephone ? " · " + esc(ch.telephone) : ""),
+      terminee: "Course terminée par le chauffeur ONYVA", annulee: "Annulée sur ONYVA" + (O.annulation && O.annulation.motif === "acompte_non_paye" ? " : acompte non payé" : ""),
+      echec_publication: "ONYVA n'a pas accepté la course : " + esc(O.erreur || "")
+    };
+    $("#oEtat").innerHTML = (et[O.etat] || esc(O.etat)) + "<br><span class=\"ch-muted ch-petit\">Client " + (O.mode === "especes" ? "en espèces" : "par carte") + " · acompte " + eur(O.acompte) + (O.acomptePaye ? " payé ✓" : " à payer") + " · solde à bord " + eur(O.solde) + "</span>";
+    $("#oEtapes").innerHTML = [["Acompte payé", O.acomptePaye], ["Publiée sur ONYVA", ["publiee", "chauffeur", "terminee"].indexOf(O.etat) >= 0 || !!O.refOnyva], ["Chauffeur trouvé", !!ch], ["Terminée", O.etat === "terminee" || fini]]
+      .map(function (e) { return '<li class="' + (e[1] ? "is-fait" : "") + '"><span>' + esc(e[0]) + "</span><b>" + (e[1] ? "✓" : "—") + "</b></li>"; }).join("");
+    var A = O.annulation;
+    $("#oComptes").textContent = A ? (A.tardive ? "Annulation tardive : acompte conservé, vous versez " + eur(A.indemnite) + " de dédommagement au chauffeur." : A.aRembourser ? "Plus de 24 h avant : remboursez l'acompte au client (dans /documents)." : "")
+      : (O.mode === "especes" ? "Le chauffeur encaisse " + eur(O.solde) + " en espèces : rien à lui reverser." : "Le client paie " + eur(O.solde) + " par votre lien à bord : vous versez " + eur(O.part) + " au chauffeur (lundi).");
+    var attente = !O.acomptePaye && ["attente_acompte", "publiee", "chauffeur"].indexOf(O.etat) >= 0;
+    $("#oAcompteBtns").hidden = !attente;
+    if (attente) $("#oSmsAcompte").href = lienSms((c.client && c.client.telephone) || "", texteAcompte(c));
+    $("#oRepublier").hidden = O.etat !== "echec_publication";
+  }
+  document.querySelectorAll('input[name="oPaiement"]').forEach(function (r) { r.addEventListener("change", function () { if (etat.course) rendreOnyva(etat.course); }); });
+  $("#oConfier").addEventListener("click", function () {
+    var c = etat.course; if (!c) return;
+    var b = $("#oConfier"); occupe(b, true); msg($("#oMsg"), "Envoi à ONYVA…", true);
+    api("onyva-confier", { ref: c.ref, paiement: choixOnyva() }).then(function (j) {
+      occupe(b, false);
+      if (!j.ok) { msg($("#oMsg"), j.message || "Impossible de confier la course."); if (j.course) rendreCourse(j.course); return; }
+      msg($("#oMsg"), j.lienAcompte ? "Envoyez maintenant le lien d'acompte au client." : "Course publiée sur ONYVA.", true);
+      rendreCourse(j.course); demarrerSuivi();
+    });
+  });
+  $("#oRepublier").addEventListener("click", function () {
+    var c = etat.course; if (!c) return;
+    api("onyva-republier", { ref: c.ref }).then(function (j) { msg($("#oMsg"), j.ok ? "Course publiée sur ONYVA." : (j.message || "Échec."), j.ok); if (j.course) rendreCourse(j.course); });
+  });
+  $("#oCopierAcompte").addEventListener("click", function () {
+    var c = etat.course; if (!c || !c.onyva) return;
+    try { navigator.clipboard.writeText(location.origin + c.onyva.acompteLien); msg($("#oMsg"), "Lien d'acompte copié.", true); } catch (e) { msg($("#oMsg"), location.origin + c.onyva.acompteLien, true); }
+  });
+
   function rendrePartenaire(c) {
     var fini = c.etape === "realisee", annule = ["annule", "remplace", "rembourse"].indexOf(c.statut) >= 0;
     var P = c.partenaire;
-    $("#cPart").hidden = annule || (fini && !P);
+    $("#cPart").hidden = annule || (fini && !P) || (!P && c.onyva && c.onyva.etat !== "annulee");
     if ($("#cPart").hidden) return;
     $("#cPartForm").hidden = !!P; $("#cPartSuivi").hidden = !P;
     if (!P) { if (!$("#pPct").value) $("#pPct").value = "10"; return; }

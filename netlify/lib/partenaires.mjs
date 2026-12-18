@@ -18,6 +18,7 @@ import { magasin as magasinDemandes, chargerParId } from "./demandes.mjs";
 import { marquerPaye, terminer as terminerCourse } from "./sur-place.mjs";
 import { alerteElev8, euros } from "./courriels.mjs";
 import { envoyerUneFois } from "./notifications.mjs";
+import { comptesOnyva, soldePaye } from "./onyva.mjs";
 
 export const MOYEN_ESPECES_PARTENAIRE = "espèces (encaissées par le partenaire)";
 export const TOKEN_RE = /^[A-Za-z0-9_-]{32}$/;
@@ -35,6 +36,7 @@ export function comptes(p) {
   const montant = p.montantCents / 100, commission = arrondi(montant * P2.commissionPct / 100), part = arrondi(montant - commission);
   const especes = !!(p.horsStripe && p.horsStripe.moyen === MOYEN_ESPECES_PARTENAIRE);
   const paye = ["paye", "rembourse_partiel"].includes(p.statut);
+  if (p.onyva) return comptesOnyva(p, especes, paye);       // course ONYVA : acompte déjà encaissé par ELEV8, part = prix − 10 %
   return { montant, commission, part, especes, paye,
     sens: !paye ? "a_venir" : especes ? "commission_due" : "part_a_reverser",
     libelle: !paye ? "Commission prévue : " + euros(commission * 100) + " (" + P2.commissionPct + " %)"
@@ -157,7 +159,8 @@ export async function etapePartenaire({ t, quoi, now = P.now() }) {
     const r = await modifier(st, p.jeton, (y) => note({ ...y, partenaire: { ...y.partenaire, especesLe: new Date(now).toISOString(), arriveLe: y.partenaire.arriveLe || new Date(now).toISOString() } }, "partenaire : payé en espèces", now));
     p = r.p;
     const c = comptes(p);
-    await alerte("elev8_partenaire_especes", "Payé en espèces au partenaire — commission " + euros(c.commission * 100), ["Le partenaire déclare avoir encaissé " + euros(p.montantCents) + " en espèces à " + heure + ".", "Commission due à ELEV8 : " + euros(c.commission * 100) + " (" + p.partenaire.commissionPct + " % du prix fixé)."]);
+    if (p.onyva) { await soldePaye(p, "especes"); await alerte("elev8_partenaire_especes", "Solde payé en espèces au chauffeur ONYVA", ["Le chauffeur déclare avoir encaissé " + euros(p.montantCents) + " en espèces à " + heure + ".", c.libelle + "."]); }
+    else await alerte("elev8_partenaire_especes", "Payé en espèces au partenaire — commission " + euros(c.commission * 100), ["Le partenaire déclare avoir encaissé " + euros(p.montantCents) + " en espèces à " + heure + ".", "Commission due à ELEV8 : " + euros(c.commission * 100) + " (" + p.partenaire.commissionPct + " % du prix fixé)."]);
   } else if (quoi === "terminer") {
     const r0 = await terminerCourse({ ref: p.ref, now });
     if (r0.erreur) return r0;

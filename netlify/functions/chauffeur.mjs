@@ -17,6 +17,7 @@ import { retenirContexte, estSiteDeTest } from "../lib/environnement.mjs";
 import { stripeActif } from "../lib/stripe.mjs";
 import { TARIFS, demarrer, arreter, abandonner, enCours } from "../lib/compteur.mjs";
 import { confier, retirer } from "../lib/partenaires.mjs";
+import { confierOnyva, republier, actif as onyvaActif } from "../lib/onyva.mjs";
 import { lireCourse, prixGrille, MESSAGES_ESTIMATION, adresseDePosition, creerCourse, marquerPaye, terminer, annuler, lire, listerJour, MOYENS } from "../lib/sur-place.mjs";
 
 export const config = { path: "/chauffeur-api", rateLimit: { windowLimit: 90, windowSize: 60, aggregateBy: ["ip", "domain"] } };
@@ -89,7 +90,7 @@ export default async (req, context) => {
     switch (b.action) {
       case "connexion":
       case "verifier":
-        return ok({ stripe: !!stripeActif(), modeStripe: stripeActif()?.mode || null, test: estSiteDeTest(), moyens: MOYENS, tarifs: TARIFS });
+        return ok({ stripe: !!stripeActif(), modeStripe: stripeActif()?.mode || null, test: estSiteDeTest(), moyens: MOYENS, tarifs: TARIFS, onyva: onyvaActif() });
       case "position": {
         const adresse = await adresseDePosition(b.lat, b.lon);
         return adresse ? ok({ adresse }) : json(404, { ok: false, message: "Adresse introuvable pour cette position : saisissez-la." });
@@ -148,6 +149,16 @@ export default async (req, context) => {
         const r = await confier({ ref, nom: b.nom, telephone: b.telephone, commissionPct: b.commissionPct, origine: url.origin, now });
         if (r.erreur) return ko(r);
         return ok({ course: (await lire({ ref, now })).course });
+      }
+      case "onyva-confier": {
+        if (!refOk) return json(400, { ok: false, message: "Référence invalide." });
+        const r = await confierOnyva({ ref, paiement: b.paiement, origine: url.origin, now });
+        return r.erreur ? ko(r) : ok(r);
+      }
+      case "onyva-republier": {
+        if (!refOk) return json(400, { ok: false, message: "Référence invalide." });
+        const r = await republier({ ref, origine: url.origin, now });
+        return r.erreur ? ko(r) : ok(r);
       }
       case "retirer": {
         if (!refOk) return json(400, { ok: false, message: "Référence invalide." });
