@@ -150,7 +150,7 @@ export async function creerCourse(b, { origine, now = P.now() } = {}) {
   const D = { ref, prestation: { date: e.date, heure: e.heure, vehicule: e.vehicule } };
   const st = magasin();
   const p = await creer(st, { ref, idDemande, montant, libelle: libelleCourse(D), description: descriptionCourse(D), priseEnCharge: instantParis(e.date, e.heure), origine,
-    surPlace: { apporteur, chauffeur: { prenom: CHAUFFEUR.prenom, vehicule: e.vehicule.split(" — ")[0].replace("Berline Confort", "Tesla Model Y").replace("Van Premium", "Mercedes Classe V"), plaque: "", confirmeLe: new Date(now).toISOString(), par: "chauffeur" } }, now });
+    surPlace: { apporteur, chauffeur: { prenom: CHAUFFEUR.prenom, vehicule: categorie(e.vehicule) === "van" ? "Van" : "Confort", plaque: "", confirmeLe: new Date(now).toISOString(), par: "chauffeur" } }, now });
   await modifier(st, p.jeton, (x) => (x.etape === "attente_paiement" && x.surPlace && !x.surPlace.indexe ? note({ ...x, surPlace: { ...x.surPlace, indexe: true } }, "course saisie sur place" + (apporteur ? " (apporteur : " + apporteur + ")" : ""), now) : null));
   await st.setJSON("surplace/" + e.date.replace(/-/g, "") + "/" + ref, { jeton: p.jeton, le: new Date(now).toISOString() });
   return { course: await fiche(await parRef(st, ref), now), stripe: !!stripeActif() };

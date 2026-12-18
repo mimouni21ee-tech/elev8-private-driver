@@ -204,7 +204,7 @@ await t("validation : réservation horodatée (justificatif), dossier de paiemen
   assert.equal(C.montant, 22); assert.equal(C.statut, "en_attente"); assert.equal(C.reservationLe, new Date(NOW).toISOString());
   assert.equal(C.client.telephone, "+33612345678"); assert.equal(C.apporteur, "Voiturier La Cloche"); assert.equal(C.prixGrille, 22); assert.equal(C.ajustement, null);
   const p = await dossier(C.ref);
-  assert.equal(p.chauffeur.prenom, "David"); assert.equal(p.chauffeur.vehicule, "Tesla Model Y"); assert.ok(p.surPlace);
+  assert.equal(p.chauffeur.prenom, "David"); assert.equal(p.chauffeur.vehicule, "Confort"); assert.ok(p.surPlace);
   assert.equal(Date.parse(p.valableJusqu) - Date.parse(p.priseEnCharge), 24 * 3600_000);
   assert.ok(Math.abs(Date.parse(p.priseEnCharge) - NOW) < 60_000, "prise en charge = maintenant (heure de Paris)");
   const D = (await DEM.chargerParRef(DEM.magasin(), C.ref, NOW)).record;

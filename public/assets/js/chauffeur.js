@@ -256,7 +256,7 @@
     var O = c.onyva && c.onyva.chauffeur;
     if (O) return [O.vehicule, O.couleur, O.plaque].filter(Boolean).join(" ");      // véhicule réel du chauffeur ONYVA
     var v = ((c.trajet && c.trajet.vehicule) || "").split(" — ")[0];
-    return /van/i.test(v) ? "Mercedes Classe V" : "Tesla Model Y";
+    return /van/i.test(v) ? "Van" : "Confort";
   }
   function chauffeurNom(c) { var O = c.onyva && c.onyva.chauffeur; return O && O.prenom ? O.prenom : (MC.chauffeur || "David"); }
   function eurSms(m) { return Math.round(m * 100) % 100 ? eur(m) : String(Math.round(m)) + " €"; }

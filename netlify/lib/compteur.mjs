@@ -64,7 +64,7 @@ export async function demarrer(b, { now = P.now() } = {}) {
   if (client.telephone === null) bad.push("telephone");
   if (client.email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(client.email)) bad.push("email");
   if (bad.length) return { erreur: [422, "Champs à vérifier : " + bad.join(", ") + "."], champs: bad };
-  const vehicule = b && b.vehicule === "van" ? "Van Premium — Mercedes Classe V" : "Berline Confort — Tesla Model Y";
+  const vehicule = b && b.vehicule === "van" ? "Van · 7 places" : "Confort · 4 places";
   const apporteur = s(b && b.apporteur, 80);
   const m = maintenantParis(now), ref = nouvelleRef(now);
   const surPlace = { mode: "compteur", apporteur, saisieLe: new Date(now).toISOString(), tarifs: { ...TARIFS } };

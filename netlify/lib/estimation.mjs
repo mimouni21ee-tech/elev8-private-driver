@@ -45,12 +45,12 @@ const reDate = /^\d{4}-\d{2}-\d{2}$/, reHeure = /^([01]\d|2[0-3]):[0-5]\d$/;
 export function categorie(vehicule, passagers) {
   const v = String(vehicule || "");
   if (/classe\s*v|viano|\bvan\b/i.test(v)) return "van";            // « Van Premium — Mercedes Classe V… »
-  if (/tesla|model\s*y|berline/i.test(v)) return "confort";           // « Berline Confort — Tesla Model Y… »
+  if (/tesla|model\s*y|berline|confort/i.test(v)) return "confort";   // « Confort · 4 places » (anciennement « Berline Confort — Tesla Model Y… »)
   return (+passagers || 1) > 4 ? "van" : "confort";
 }
 export const LIBELLE_CATEGORIE = {
-  confort: "Berline Confort — Tesla Model Y ou véhicule de catégorie équivalente",
-  van: "Van Premium — Mercedes Classe V ou véhicule de catégorie équivalente"
+  confort: "Confort · 4 places",
+  van: "Van · 7 places"
 };
 
 /* ---------- Heure de Paris → instant (heures d'été et d'hiver) ---------- */

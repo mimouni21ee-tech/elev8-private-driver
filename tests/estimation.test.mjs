@@ -99,15 +99,16 @@ await t("court trajet de nuit : minimum 15 € (Confort)", async () => {
   assert.equal((await EST.estimer({ ...base, heure: "23:00" })).montant, 15);
   EST._reset(); EST.deps.fetch = fauxFetch();
 });
-await t("catégories de véhicules : Berline Confort / Van Premium (anciennes et nouvelles appellations)", async () => {
+await t("catégories de véhicules : Confort · 4 places / Van · 7 places (anciennes appellations toujours reconnues)", async () => {
   const B = "Berline Confort — Tesla Model Y ou véhicule de catégorie équivalente", V = "Van Premium — Mercedes Classe V ou véhicule de catégorie équivalente";
   assert.equal(EST.categorie(B, 2), "confort"); assert.equal(EST.categorie(V, 2), "van");
   assert.equal(EST.categorie("Tesla Model Y", 2), "confort"); assert.equal(EST.categorie("Mercedes-Benz Classe V", 2), "van");
-  assert.deepEqual(EST.LIBELLE_CATEGORIE, { confort: B, van: V });
+  assert.equal(EST.categorie("Confort · 4 places", 6), "confort"); assert.equal(EST.categorie("Van · 7 places", 1), "van");
+  assert.deepEqual(EST.LIBELLE_CATEGORIE, { confort: "Confort · 4 places", van: "Van · 7 places" });
   const r = await EST.estimer({ ...base, vehicule: B });
-  assert.equal(r.vehicule, B); assert.equal(r.montant, 20);
+  assert.equal(r.vehicule, "Confort · 4 places"); assert.equal(r.montant, 20);
   const rv = await EST.estimer({ ...base, vehicule: V, heure: "21:00" });
-  assert.equal(rv.vehicule, V); assert.equal(rv.montant, 26.98);
+  assert.equal(rv.vehicule, "Van · 7 places"); assert.equal(rv.montant, 26.98);
   // le libellé public de config.js correspond exactement à celui de l'estimation
   const { readFileSync } = await import("node:fs");
   const cfg = readFileSync(new URL("../public/config.js", import.meta.url), "utf8");
