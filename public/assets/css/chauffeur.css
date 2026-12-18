@@ -58,6 +58,8 @@ button, input, select { font: inherit; color: inherit; }
 .ch-seg label { position: relative; }
 .ch-seg input { position: absolute; opacity: 0; inset: 0; }
 .ch-seg span { display: grid; place-items: center; min-height: 3.1rem; font-size: .78rem; letter-spacing: .14em; text-transform: uppercase; color: var(--ivoire-doux); }
+.ch-seg--veh span { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: .2rem; min-height: 3.8rem; font-size: .86rem; letter-spacing: .16em; }
+.ch-seg--veh small { font-size: .68rem; letter-spacing: .08em; text-transform: none; color: var(--ivoire-doux); opacity: .75; }
 .ch-seg input:checked + span { background: rgba(188, 167, 131, .16); color: var(--champagne-clair); }
 .ch-seg input:focus-visible + span { outline: 1px solid var(--champagne); }
 

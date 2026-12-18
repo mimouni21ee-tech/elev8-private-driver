@@ -71,15 +71,15 @@
           <label class="ch-field"><span class="ch-lab">Date</span><input id="date" type="date"></label>
           <label class="ch-field"><span class="ch-lab">Heure</span><input id="heure" type="time"></label>
         </div>
-        <div class="ch-row ch-row--2">
-          <div class="ch-seg" role="radiogroup" aria-label="Véhicule">
-            <label><input type="radio" name="vehicule" value="confort" checked><span>Confort · 4 places</span></label>
-            <label><input type="radio" name="vehicule" value="van"><span>Van · 7 places</span></label>
+        <div class="ch-field"><span class="ch-lab">Véhicule</span>
+          <div class="ch-seg ch-seg--veh" role="radiogroup" aria-label="Véhicule">
+            <label><input type="radio" name="vehicule" value="confort" checked><span>Confort<small>4 places</small></span></label>
+            <label><input type="radio" name="vehicule" value="van"><span>Van<small>7 places</small></span></label>
           </div>
-          <label class="ch-field"><span class="ch-lab">Passagers</span>
-            <select id="passagers"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option></select>
-          </label>
         </div>
+        <label class="ch-field"><span class="ch-lab">Passagers</span>
+          <select id="passagers"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option></select>
+        </label>
         <button type="button" class="ch-btn ch-btn--or" id="btnPrix">Calculer le prix</button>
         <p class="ch-msg" id="prixMsg" role="alert"></p>
       </div>
@@ -239,9 +239,9 @@
     <!-- Avant la course : un seul geste, « Départ ». Le lieu de prise en charge est pris par le GPS. -->
     <form id="cptPrepa" class="cpt-prepa" novalidate>
       <div class="cpt-prepa-haut">
-        <div class="ch-seg cpt-vehicule" role="radiogroup" aria-label="Véhicule">
-          <label><input type="radio" name="cptVehicule" value="confort" checked><span>Confort · 4 places</span></label>
-          <label><input type="radio" name="cptVehicule" value="van"><span>Van · 7 places</span></label>
+        <div class="ch-seg ch-seg--veh cpt-vehicule" role="radiogroup" aria-label="Véhicule">
+          <label><input type="radio" name="cptVehicule" value="confort" checked><span>Confort<small>4 places</small></span></label>
+          <label><input type="radio" name="cptVehicule" value="van"><span>Van<small>7 places</small></span></label>
         </div>
       </div>
       <button type="submit" class="cpt-depart" id="cptGo">Départ</button>
