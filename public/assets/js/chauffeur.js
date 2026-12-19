@@ -293,7 +293,7 @@
     // le lien seul sur sa ligne, annoncé juste avant : le client voit tout de suite où toucher
     return "Merci " + (C.prenom || C.nom || "") + " d'avoir voyagé avec ELEV8 Private Driver !\n\n" +
       "Si le trajet vous a plu, laissez-nous un avis Google en 1 minute : touchez simplement le lien ci-dessous 👇\n" +
-      (MC.lienAvisGoogle || "") + "\n\nMerci beaucoup !\n" + (c.onyva || c.partenaire ? "L'équipe ELEV8" : (MC.chauffeur || "David"));
+      (MC.lienAvisGoogle || "") + "\n\nMerci beaucoup !\nL'équipe ELEV8";
   }
   function rendreMessages(c) {
     var annule = ["annule", "remplace"].indexOf(c.statut) >= 0 || c.etape === "annulee";
