@@ -340,7 +340,9 @@
     var aPayer = ["en_attente", "expire"].indexOf(c.statut) >= 0, paye = PAYE.indexOf(c.statut) >= 0;
     var surOnyva = !!(c.onyva && c.onyva.etat !== "annulee");
     $("#cPayer").hidden = !(c.statut === "en_attente" || c.statut === "en_cours") || !!c.partenaire || surOnyva;   // confiée : le partenaire encaisse avec son lien
-    $("#cAutre").hidden = !aPayer || !!c.partenaire || surOnyva;
+    var secours = !!(c.partenaire && !c.partenaire.retire) && !surOnyva;   // confiée à un chauffeur : clôture à la main possible
+    $("#cAutre").hidden = !aPayer || surOnyva || (!!c.partenaire && !secours);
+    $("#cAutreTitre").textContent = secours ? "Porte de secours : le chauffeur n'a pas utilisé son lien ? Indiquez comment le client a payé" : "Ou encaissé autrement";
     $("#cPaye").hidden = !(paye || c.statut === "a_verifier");
     $("#cAnnuler").hidden = !aPayer;
 
@@ -353,14 +355,16 @@
     } else reveil(false);
 
     if (aPayer) {
-      $("#cMoyens").innerHTML = (etat.moyens.length ? etat.moyens : ["carte bancaire (Tap to Pay Indy)", "carte bancaire (TPE)", "espèces"]).map(function (m) {
+      var ms = (etat.moyens.length ? etat.moyens : ["carte bancaire (Tap to Pay Indy)", "carte bancaire (TPE)", "espèces"]);
+      if (secours) ms = ["espèces (encaissées par le partenaire)"].concat(ms);
+      $("#cMoyens").innerHTML = ms.map(function (m) {
         return '<button type="button" class="ch-btn" data-moyen="' + esc(m) + '">' + esc(libelleMoyen(m)) + "</button>";
       }).join("");
       if (c.statut === "expire") msg($("#cAutreMsg"), "Le lien en ligne a expiré : encaissez par TPE, Tap to Pay ou espèces.", true);
     }
     if (paye || c.statut === "a_verifier") {
       $("#cPayeTxt").textContent = c.statut === "a_verifier" ? "Paiement à vérifier (double paiement ?) : voir /documents."
-        : "✓ Payée " + (c.horsStripe ? "(" + c.horsStripe.moyen + ")" : "en ligne") + " à " + heureFr(c.payeLe) + " — " + eur(c.montant);
+        : "✓ Payée " + (c.horsStripe ? "(" + libelleMoyen(c.horsStripe.moyen).toLowerCase() + ")" : "en ligne") + " à " + heureFr(c.payeLe) + " — " + eur(c.montant);
       var fini = c.etape === "realisee";
       $("#cTerminer").hidden = fini || c.statut === "a_verifier";
       if (fini) msg($("#cTerminerMsg"), "Course terminée à " + heureFr(c.realiseeLe) + ". Merci !", true);
@@ -508,7 +512,7 @@
   });
 
   function libelleMoyen(m) {
-    return { "carte bancaire (Tap to Pay Indy)": "Tap to Pay Indy", "carte bancaire (TPE)": "Carte — TPE", "espèces": "Espèces", "espèces (encaissées par le partenaire)": "Espèces (partenaire)" }[m] || m;
+    return { "carte bancaire (Tap to Pay Indy)": "Tap to Pay Indy", "carte bancaire (TPE)": "Carte — TPE", "espèces": "Espèces", "espèces (encaissées par le partenaire)": "Encaissé par le chauffeur (espèces)" }[m] || m;
   }
   function dessinerQr(texte) {
     var el = $("#cQr");
@@ -537,7 +541,7 @@
   $("#cMoyens").addEventListener("click", function (e) {
     var b = e.target.closest("[data-moyen]"); if (!b || !etat.course) return;
     var moyen = b.getAttribute("data-moyen");
-    if (!window.confirm("Confirmer : " + eur(etat.course.montant) + " encaissés par " + libelleMoyen(moyen) + " ?\nLe lien de paiement en ligne sera désactivé.")) return;
+    if (!window.confirm("Confirmer : " + eur(etat.course.montant) + " — " + libelleMoyen(moyen) + " ?\nLe lien de paiement en ligne sera désactivé.")) return;
     occupe(b, true);
     api("encaisser", { ref: etat.course.ref, moyen: moyen, reference: $("#cRefTx").value.trim() }).then(function (j) {
       occupe(b, false);
@@ -588,7 +592,8 @@
     $("#liste").innerHTML = '<p class="ch-muted ch-centre">Chargement…</p>'; $("#listeVide").hidden = true;
     api("jour").then(function (j) {
       if (!j.ok) { $("#liste").innerHTML = '<p class="ch-msg">' + esc(j.message || "Erreur.") + "</p>"; return; }
-      var l = j.courses || [];
+      var tout = j.courses || [], annulees = tout.filter(function (c) { return c.statut === "annule"; });
+      var l = etat.voirAnnulees ? tout : tout.filter(function (c) { return c.statut !== "annule"; });
       $("#listeVide").hidden = l.length > 0;
       $("#liste").innerHTML = l.map(function (c, i) {
         var k = chip(c), T = c.trajet || {}, C = c.client || {};
@@ -598,7 +603,10 @@
       }).join("");
       var total = l.filter(function (c) { return PAYE.indexOf(c.statut) >= 0; }).reduce(function (a, c) { return a + c.montant; }, 0);
       if (total) $("#liste").insertAdjacentHTML("afterbegin", '<p class="ch-muted">Encaissé (courses d\'hier à J+7) : <b>' + esc(eur(total)) + "</b></p>");
-      $("#liste").onclick = function (e) { var b = e.target.closest(".ch-item"); if (b) afficherCourse(l[+b.getAttribute("data-i")]); };
+      if (annulees.length) $("#liste").insertAdjacentHTML("beforeend", '<button type="button" class="ch-btn ch-btn--lien" id="lAnnulees">' + (etat.voirAnnulees ? "Masquer les courses annulées" : "Afficher les courses annulées (" + annulees.length + ")") + "</button>");
+      $("#liste").onclick = function (e) {
+        if (e.target.closest("#lAnnulees")) { etat.voirAnnulees = !etat.voirAnnulees; chargerJour(); return; }
+        var b = e.target.closest(".ch-item"); if (b) afficherCourse(l[+b.getAttribute("data-i")]); };
     });
   }
 
