@@ -1,0 +1,23 @@
+/* ELEV8 — espace de réservation des hôtels partenaires (/hotel) : complète chauffeur.css, pensé pour l'ordinateur ou la tablette de l'accueil */
+.ho-hotel { font-size: .72rem; letter-spacing: .16em; text-transform: uppercase; color: var(--champagne-clair); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 55vw; }
+.ho-tabs { grid-template-columns: repeat(3, 1fr); }
+.ho-inverser { justify-self: start; min-height: 2rem; margin: -.4rem 0; }
+.ho-choix { display: grid; gap: .6rem; }
+.ho-choix label { position: relative; display: block; cursor: pointer; }
+.ho-choix input { position: absolute; opacity: 0; inset: 0; }
+.ho-choix span { display: grid; gap: .2rem; padding: .85rem 1rem; border: 1px solid var(--filet-fort); }
+.ho-choix b { font-weight: 400; color: var(--ivoire); }
+.ho-choix small { color: var(--gris); font-size: .84rem; line-height: 1.4; }
+.ho-choix input:checked + span { border-color: var(--champagne); background: rgba(188, 167, 131, .12); }
+.ho-choix input:checked + span b { color: var(--champagne-clair); }
+.ho-choix input:focus-visible + span { outline: 1px solid var(--champagne); }
+.ho-prix { display: grid; gap: .2rem; text-align: center; }
+.ho-etat { margin: 0; color: var(--champagne-clair); }
+.ho-modal { position: fixed; inset: 0; z-index: 50; background: rgba(0, 0, 0, .7); display: grid; place-items: center; padding: 1rem; }
+.ho-modal > .ch-card { width: min(100%, 24rem); }
+.ho-course { display: grid; gap: .35rem; }
+.ho-course .ch-btn { min-height: 2.6rem; font-size: .8rem; }
+.ho-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+@media (min-width: 900px) { .ch.ho { max-width: 52rem; } #resa { grid-template-columns: 1fr 1fr; align-items: start; } #resa > .ch-card:first-child { grid-row: span 2; } }
+.ho-trajet { white-space: normal; }
+.ho-sep { margin-top: .6rem; }

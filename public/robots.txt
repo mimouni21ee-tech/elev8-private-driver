@@ -4,5 +4,6 @@ Disallow: /api/
 Disallow: /documents/
 Disallow: /chauffeur/
 Disallow: /partenaire/
+Disallow: /hotel/
 
 Sitemap: https://elev8privatedriver.com/sitemap.xml

@@ -28,6 +28,12 @@
   X-Robots-Tag: noindex, nofollow
   Cache-Control: no-store
 
+# Espace de réservation d'un hôtel partenaire (lien privé) : jamais référencé ni mis en cache
+/hotel/*
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
+  Referrer-Policy: no-referrer
+
 # Lien du chauffeur partenaire (course confiée) : jamais référencé ni mis en cache, aucune adresse transmise à un autre site
 /partenaire/*
   X-Robots-Tag: noindex, nofollow

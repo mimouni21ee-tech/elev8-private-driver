@@ -106,7 +106,8 @@ button, input, select { font: inherit; color: inherit; }
 .ac__credit { padding: .45rem .95rem; text-align: right; font-size: .6rem; letter-spacing: .14em; color: rgba(143, 136, 125, .75); }
 
 /* Compteur ELEV8 */
-.ch-tabs { grid-template-columns: repeat(3, 1fr); }
+.ch-tabs { grid-template-columns: repeat(4, 1fr); }
+.ch-tab { letter-spacing: .12em; padding: 0 .15rem; }
 .cpt-tarifs { display: grid; grid-template-columns: 1fr auto; gap: .35rem 1rem; font-size: .95rem; }
 .cpt-tarifs span:nth-child(even) { color: var(--champagne-clair); text-align: right; font-weight: 400; }
 @media (min-width: 700px) { .ch { max-width: 44rem; } }
@@ -250,3 +251,16 @@ button, input, select { font: inherit; color: inherit; }
 /* « Mes courses » : rubriques repliables (Terminées, Annulées) */
 .ch-rubrique { display: flex; justify-content: space-between; align-items: center; width: 100%; min-height: 3.2rem; margin-top: .6rem; padding: .8rem 1rem; background: transparent; color: var(--ivoire, #eee); border: 1px solid rgba(184,169,136,.35); font: inherit; letter-spacing: .14em; text-transform: uppercase; font-size: .82rem; cursor: pointer; }
 .ch-rubrique[aria-expanded="true"] { border-color: rgba(184,169,136,.8); }
+
+/* Hôtels partenaires */
+.ch-coche { display: flex; align-items: flex-start; gap: .6rem; font-size: .92rem; color: var(--ivoire-doux); line-height: 1.4; cursor: pointer; }
+.ch-coche input { width: 1.15rem; height: 1.15rem; margin-top: .12rem; accent-color: var(--champagne); flex: none; }
+.ch-lien { margin: 0; padding: .7rem .8rem; border: 1px dashed var(--filet-fort); font-size: .85rem; overflow-wrap: anywhere; color: var(--champagne-clair); }
+.ch-table { width: 100%; border-collapse: collapse; font-size: .84rem; }
+.ch-table td { padding: .45rem .3rem; border-top: 1px solid var(--filet); vertical-align: top; }
+.ch-table td:last-child { text-align: right; white-space: nowrap; }
+.ch-totaux { display: grid; grid-template-columns: 1fr auto; gap: .3rem 1rem; font-size: .95rem; }
+.ch-totaux b { color: var(--champagne-clair); font-weight: 400; text-align: right; }
+.ch-mois { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.ch-mois .ch-btn { min-height: 2.6rem; flex: 0 0 3rem; padding: 0; }
+.ch-item__prix--nom { font-size: 1.1rem; }

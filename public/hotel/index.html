@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ELEV8 · Réservation partenaire</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0b0a09">
+<link rel="icon" href="/chauffeur/icone-180.png" type="image/png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,400;6..96,500&family=Jost:wght@300;400;500&display=swap">
+<link rel="stylesheet" href="/assets/css/chauffeur.css?v=20261223b">
+<link rel="stylesheet" href="/assets/css/hotel.css?v=20261223b">
+</head>
+<body>
+<!-- Espace de réservation d'un hôtel partenaire ELEV8 (non référencé). Accès par lien privé /hotel/#<jeton>.
+     API : /hotel-api (netlify/functions/hotel.mjs). Le prix vient toujours de la grille ELEV8. -->
+<header class="ch-top">
+  <span class="ch-brand"><span class="ch-mono">E8</span><span>ELEV8 <em>Partenaire</em></span></span>
+  <span class="ho-hotel" id="hoNom"></span>
+</header>
+
+<main class="ch ho">
+  <section id="vueErreur" class="ch-card" hidden>
+    <h1 class="ch-h1">Lien non valide</h1>
+    <p class="ch-muted" id="erreurTxt">Ce lien de réservation n'est pas valide ou a été désactivé. Contactez ELEV8 pour obtenir votre lien.</p>
+  </section>
+
+  <nav class="ch-tabs ho-tabs" id="onglets" hidden>
+    <button type="button" class="ch-tab is-on" data-vue="vueResa">Nouvelle course</button>
+    <button type="button" class="ch-tab" data-vue="vueCourses">Nos courses</button>
+    <button type="button" class="ch-tab" data-vue="vueReleve">Relevé du mois</button>
+  </nav>
+
+  <!-- 1. Nouvelle réservation -->
+  <section id="vueResa" hidden>
+    <form id="resa" class="ch-stack" novalidate>
+      <div class="ch-card ch-stack">
+        <p class="ch-lab">Trajet</p>
+        <div class="field ch-field">
+          <span>Prise en charge</span>
+          <input id="f-from" autocomplete="off" maxlength="200">
+        </div>
+        <button type="button" class="ch-btn ch-btn--lien ho-inverser" id="inverser">⇅ Inverser départ et destination</button>
+        <div class="field ch-field">
+          <span>Destination</span>
+          <input id="f-to" placeholder="Gare, aéroport, adresse…" autocomplete="off" maxlength="200">
+        </div>
+        <div class="ch-seg" role="radiogroup" aria-label="Quand">
+          <label><input type="radio" name="quand" value="maintenant" checked><span>Maintenant</span></label>
+          <label><input type="radio" name="quand" value="plus_tard"><span>Plus tard</span></label>
+        </div>
+        <div class="ch-row ch-row--2" id="blocPlusTard" hidden>
+          <label class="ch-field"><span>Date</span><input id="date" type="date"></label>
+          <label class="ch-field"><span>Heure</span><input id="heure" type="time"></label>
+        </div>
+        <div class="ch-row ch-row--2">
+          <label class="ch-field"><span>Passagers</span>
+            <select id="passagers"><option>1</option><option selected>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option></select></label>
+          <label class="ch-field"><span>Bagages</span>
+            <select id="bagages"><option value="">—</option><option>0</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select></label>
+        </div>
+        <button type="button" class="ch-btn" id="btnPrix">Voir le prix</button>
+        <div class="ho-prix" id="blocPrix" hidden>
+          <p class="ch-prix" id="prix">—</p>
+          <p class="ch-muted ch-petit" id="prixDetail"></p>
+        </div>
+        <p class="ch-msg" id="prixMsg" role="alert"></p>
+      </div>
+
+      <div class="ch-card ch-stack">
+        <p class="ch-lab">Client</p>
+        <div class="ch-row ch-row--2">
+          <label class="ch-field"><span>Prénom</span><input id="prenom" autocomplete="off" autocapitalize="words" maxlength="60"></label>
+          <label class="ch-field"><span>Nom *</span><input id="nom" autocomplete="off" autocapitalize="words" maxlength="80"></label>
+        </div>
+        <label class="ch-field"><span>Téléphone portable du client *</span><input id="tel" type="tel" inputmode="tel" autocomplete="off" placeholder="06 12 34 56 78 ou +44 …"></label>
+        <label class="ch-field"><span>E-mail (facultatif)</span><input id="email" type="email" autocomplete="off" autocapitalize="off" maxlength="120"></label>
+        <label class="ch-field"><span>Informations utiles (facultatif)</span><input id="infos" maxlength="200" placeholder="ex. vol AF1234, siège bébé, client à mobilité réduite"></label>
+      </div>
+
+      <div class="ch-card ch-stack">
+        <p class="ch-lab">Paiement</p>
+        <div class="ho-choix" id="choixPaiement">
+          <label id="optSms"><input type="radio" name="paiement" value="sms"><span><b>Le client paie par SMS</b><small>Il reçoit un lien pour régler l'acompte par carte, puis le solde à bord.</small></span></label>
+          <label id="optChambre"><input type="radio" name="paiement" value="chambre"><span><b>Sur la note de la chambre</b><small>Le client ne paie rien au chauffeur. L'hôtel règle ELEV8 sur relevé mensuel.</small></span></label>
+        </div>
+        <label class="ch-field ch-field--court" id="blocChambre" hidden><span>N° de chambre *</span><input id="chambre" maxlength="20" autocomplete="off"></label>
+        <button type="submit" class="ch-btn ch-btn--or ch-btn--grand" id="btnValider">Confirmer la réservation</button>
+        <p class="ch-msg" id="valMsg" role="alert"></p>
+      </div>
+    </form>
+  </section>
+
+  <!-- 2. Réservation confirmée -->
+  <section id="vueOk" hidden>
+    <div class="ch-card ch-stack">
+      <p class="ch-lab">Réservation enregistrée</p>
+      <p class="ch-prix" id="okPrix"></p>
+      <p id="okTrajet"></p>
+      <p class="ho-etat" id="okEtat"></p>
+      <div class="ch-stack" id="okAcompte" hidden>
+        <p id="okSms"></p>
+        <div class="ch-qr" id="okQr"></div>
+        <p class="ch-muted ch-petit ch-centre">Le client peut aussi scanner ce QR code avec l'appareil photo de son téléphone pour régler l'acompte.</p>
+      </div>
+      <button type="button" class="ch-btn ch-btn--or" id="btnNouvelle">Nouvelle réservation</button>
+      <button type="button" class="ch-btn" id="btnVoirCourses">Voir nos courses</button>
+    </div>
+  </section>
+
+  <!-- 3. Nos courses -->
+  <section id="vueCourses" hidden>
+    <div class="ch-stack" id="liste"></div>
+  </section>
+
+  <!-- 4. Relevé du mois -->
+  <section id="vueReleve" hidden>
+    <div class="ch-card ch-stack" id="releve"></div>
+  </section>
+</main>
+
+<div class="ho-modal" id="modalQr" hidden>
+  <div class="ch-card ch-stack">
+    <p class="ch-lab">Acompte du client</p>
+    <div class="ch-qr" id="mQr"></div>
+    <p class="ch-muted ch-petit ch-centre">À scanner par le client avec l'appareil photo de son téléphone.</p>
+    <button type="button" class="ch-btn" id="mFermer">Fermer</button>
+  </div>
+</div>
+
+<script src="/config.js?v=20261208b"></script>
+<script src="/assets/js/qrcode.min.js?v=1.4.4"></script>
+<script src="/assets/js/adresses.js"></script>
+<script src="/assets/js/hotel.js?v=20261223b"></script>
+</body>
+</html>
