@@ -18,7 +18,7 @@ import { stripeActif } from "../lib/stripe.mjs";
 import { TARIFS, demarrer, arreter, abandonner, enCours } from "../lib/compteur.mjs";
 import { confier, retirer } from "../lib/partenaires.mjs";
 import { confierOnyva, republier, actif as onyvaActif } from "../lib/onyva.mjs";
-import { lireCourse, prixGrille, MESSAGES_ESTIMATION, adresseDePosition, creerCourse, marquerPaye, terminer, annuler, lire, listerJour, MOYENS } from "../lib/sur-place.mjs";
+import { lireCourse, prixGrille, MESSAGES_ESTIMATION, adresseDePosition, creerCourse, marquerPaye, terminer, annuler, lire, listerJour, listerHistorique, MOYENS } from "../lib/sur-place.mjs";
 
 export const config = { path: "/chauffeur-api", rateLimit: { windowLimit: 90, windowSize: 60, aggregateBy: ["ip", "domain"] } };
 export const deps = { now: () => Date.now() };
@@ -168,6 +168,8 @@ export default async (req, context) => {
       }
       case "jour":
         return ok({ courses: await listerJour({ now }) });
+      case "historique":
+        return ok({ courses: await listerHistorique({ vue: b.vue === "annulees" ? "annulees" : "terminees", now }) });
       default:
         return json(400, { ok: false, message: "Action inconnue." });
     }

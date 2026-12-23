@@ -590,26 +590,50 @@
   function arreterSuivi() { if (etat.suivi) clearInterval(etat.suivi); etat.suivi = 0; if (!cpt) reveil(false); }
 
   /* ---------- Courses du jour ---------- */
-  function chargerJour() {
-    $("#liste").innerHTML = '<p class="ch-muted ch-centre">Chargement…</p>'; $("#listeVide").hidden = true;
-    api("jour").then(function (j) {
-      if (!j.ok) { $("#liste").innerHTML = '<p class="ch-msg">' + esc(j.message || "Erreur.") + "</p>"; return; }
-      var tout = j.courses || [], annulees = tout.filter(function (c) { return c.statut === "annule"; });
-      var l = etat.voirAnnulees ? tout : tout.filter(function (c) { return c.statut !== "annule"; });
-      $("#listeVide").hidden = l.length > 0;
-      $("#liste").innerHTML = l.map(function (c, i) {
-        var k = chip(c), T = c.trajet || {}, C = c.client || {};
+  /* « Mes courses » : À venir (ouverte), Terminées et Annulées (repliées, historique complet chargé à l'ouverture) */
+  function ligneCourse(c, i) {
+    var k = chip(c), T = c.trajet || {}, C = c.client || {};
         return '<button type="button" class="ch-item" data-i="' + i + '"><span class="ch-item__haut"><span class="ch-item__prix">' + esc(eur(c.montant)) + '</span><span class="ch-chip ch-chip--' + k[1] + '">' + esc(k[0]) + "</span></span>" +
           '<span class="ch-item__trajet">' + esc((T.depart || "") + " → " + (T.destination || "")) + "</span>" +
           '<span class="ch-item__bas">' + esc([(c.priseEnCharge ? quandFr(c.priseEnCharge).replace(/^le /, "") + " " + hFr(c.priseEnCharge) : heureFr(c.reservationLe)), c.ref, [C.prenom, C.nom].filter(Boolean).join(" "), c.horsStripe ? libelleMoyen(c.horsStripe.moyen) : (c.enLigne ? "en ligne" : ""), c.apporteur, c.partenaire ? "→ " + c.partenaire.nom : ""].filter(Boolean).join(" · ")) + "</span></button>";
-      }).join("");
-      var total = l.filter(function (c) { return PAYE.indexOf(c.statut) >= 0; }).reduce(function (a, c) { return a + c.montant; }, 0);
-      if (total) $("#liste").insertAdjacentHTML("afterbegin", '<p class="ch-muted">Encaissé (courses d\'hier à J+7) : <b>' + esc(eur(total)) + "</b></p>");
-      if (annulees.length) $("#liste").insertAdjacentHTML("beforeend", '<button type="button" class="ch-btn ch-btn--lien" id="lAnnulees">' + (etat.voirAnnulees ? "Masquer les courses annulées" : "Afficher les courses annulées (" + annulees.length + ")") + "</button>");
-      $("#liste").onclick = function (e) {
-        if (e.target.closest("#lAnnulees")) { etat.voirAnnulees = !etat.voirAnnulees; chargerJour(); return; }
-        var b = e.target.closest(".ch-item"); if (b) afficherCourse(l[+b.getAttribute("data-i")]); };
+  }
+  function chargerJour() {
+    etat.hist = etat.hist || {}; etat.ouvert = etat.ouvert || {};
+    $("#liste").innerHTML = '<p class="ch-muted ch-centre">Chargement…</p>'; $("#listeVide").hidden = true;
+    api("jour").then(function (j) {
+      if (!j.ok) { $("#liste").innerHTML = '<p class="ch-msg">' + esc(j.message || "Erreur.") + "</p>"; return; }
+      etat.jour = j.courses || []; etat.hist = {}; rendreListe();
+      // rubriques déjà ouvertes : rechargées (une course a pu être annulée ou terminée entre-temps)
+      Object.keys(etat.ouvert).forEach(function (v) { if (etat.ouvert[v]) api("historique", { vue: v }).then(function (h) { etat.hist[v] = h.ok ? (h.courses || []) : []; rendreListe(); }); });
     });
+  }
+  function rendreListe() {
+    var seuil = Date.now() - 3 * 3600e3, t = function (c) { return Date.parse(c.priseEnCharge || c.reservationLe) || 0; };
+    // à venir : ni annulée ni réalisée, prise en charge pas encore passée de plus de 3 h
+    var avenir = (etat.jour || []).filter(function (c) { return c.statut !== "annule" && c.etape !== "realisee" && t(c) >= seuil; })
+      .sort(function (a, b) { return t(a) - t(b); });
+    var vis = [], h = "";
+    var bloc = function (liste) { return liste.map(function (c) { vis.push(c); return ligneCourse(c, vis.length - 1); }).join(""); };
+    h += '<p class="ch-lab">À venir</p>' + (avenir.length ? bloc(avenir) : '<p class="ch-muted">Aucune course à venir.</p>');
+    [["terminees", "Terminées"], ["annulees", "Annulées"]].forEach(function (r) {
+      var o = !!etat.ouvert[r[0]], L = etat.hist[r[0]];
+      h += '<button type="button" class="ch-rubrique" data-vue="' + r[0] + '" aria-expanded="' + o + '"><span>' + r[1] + (L ? " (" + L.length + ")" : "") + '</span><span aria-hidden="true">' + (o ? "▾" : "▸") + "</span></button>";
+      if (o) {
+        if (!L) h += '<p class="ch-muted ch-centre">Chargement…</p>';
+        else if (!L.length) h += '<p class="ch-muted">Aucune course.</p>';
+        else {
+          if (r[0] === "terminees") { var tot = L.filter(function (c) { return PAYE.indexOf(c.statut) >= 0; }).reduce(function (a, c) { return a + c.montant; }, 0); if (tot) h += '<p class="ch-muted">Encaissé sur ces courses : <b>' + esc(eur(tot)) + "</b></p>"; }
+          h += bloc(L);
+        }
+      }
+    });
+    $("#liste").innerHTML = h;
+    $("#liste").onclick = function (e) {
+      var r = e.target.closest(".ch-rubrique");
+      if (r) { var v = r.getAttribute("data-vue"); etat.ouvert[v] = !etat.ouvert[v]; rendreListe();
+        if (etat.ouvert[v] && !etat.hist[v]) api("historique", { vue: v }).then(function (j) { etat.hist[v] = j.ok ? (j.courses || []) : []; rendreListe(); });
+        return; }
+      var b = e.target.closest(".ch-item"); if (b) afficherCourse(vis[+b.getAttribute("data-i")]); };
   }
 
   /* ---------- Compteur ELEV8 : prix au temps et à la distance ---------- */

@@ -233,6 +233,24 @@ export async function lire({ ref, now = P.now() }) {
 }
 /* Courses dont la prise en charge tombe d'hier à J+7 (heure de Paris) :
    à venir d'abord (la plus proche en tête, pour les rappels de la veille), puis les passées (la plus récente en tête) */
+// historique complet de « Mes courses » : terminées (réalisées ou passées) ou annulées, de la plus récente à la plus ancienne
+export async function listerHistorique({ vue = "terminees", now = P.now(), limite = 150 } = {}) {
+  const st = magasin(), seuil = now - 3 * 3600_000, t = (c) => Date.parse(c.priseEnCharge || c.reservationLe) || 0;
+  const { blobs } = await st.list({ prefix: "surplace/" });
+  const cles = blobs.map((b) => b.key).sort().reverse();
+  const out = [];
+  for (const k of cles) {
+    if (out.length >= limite) break;
+    const l = await st.get(k, { type: "json" });
+    const p = l && l.jeton ? await st.get("paiement/" + l.jeton, { type: "json" }) : null;
+    if (!p) continue;
+    const c = await fiche(p, now); if (!c) continue;
+    const annulee = c.statut === "annule";
+    if (vue === "annulees" ? annulee : !annulee && (c.etape === "realisee" || t(c) < seuil)) out.push(c);
+  }
+  return out.sort((a, b) => t(b) - t(a));
+}
+
 export async function listerJour({ now = P.now() } = {}) {
   const st = magasin();
   const jours = [];
