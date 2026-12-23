@@ -21,3 +21,4 @@
 @media (min-width: 900px) { .ch.ho { max-width: 52rem; } #resa { grid-template-columns: 1fr 1fr; align-items: start; } #resa > .ch-card:first-child { grid-row: span 2; } }
 .ho-trajet { white-space: normal; }
 .ho-sep { margin-top: .6rem; }
+.ho-codein { font: 400 1.8rem var(--f-display) !important; letter-spacing: .4em; text-align: center; }

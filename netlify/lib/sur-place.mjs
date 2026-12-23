@@ -24,7 +24,7 @@ import { vue as vueOnyva, annulerOnyva } from "./onyva.mjs";
 
 export const deps = { fetch: (...a) => fetch(...a), reverse: null };
 export const MOYENS = ["carte bancaire (Tap to Pay Indy)", "carte bancaire (TPE)", "espèces"];
-export const MOYEN_HOTEL = "virement de l'hôtel partenaire";
+export const MOYEN_PARTENAIRE = "virement du partenaire";
 export const CHAUFFEUR = { prenom: "David" };
 
 const s = (v, max) => (typeof v === "string" ? v.replace(/[\u0000-\u001F\u007F]/g, " ").replace(/\s+/g, " ").trim().slice(0, max) : "");
@@ -159,7 +159,7 @@ export async function creerCourse(b, { origine, now = P.now() } = {}) {
 
 /* ---------- Paiement reçu hors Stripe (TPE Indy, Tap to Pay Indy, espèces) ---------- */
 export async function marquerPaye({ ref, moyen, reference, now = P.now() }) {
-  if (!MOYENS.includes(moyen) && moyen !== MOYEN_ESPECES_PARTENAIRE && moyen !== MOYEN_HOTEL) return { erreur: [422, "Moyen de paiement inconnu."] };
+  if (!MOYENS.includes(moyen) && moyen !== MOYEN_ESPECES_PARTENAIRE && moyen !== MOYEN_PARTENAIRE) return { erreur: [422, "Moyen de paiement inconnu."] };
   const st = magasin();
   const p = await parRef(st, ref);
   if (!p || !p.surPlace) return { erreur: [404, "Course introuvable."] };
@@ -220,7 +220,7 @@ export async function fiche(p, now = P.now()) {
   return { ref: p.ref, lien: R.lien, montant: R.montant, statut: p.statut, statutLibelle: R.statutLibelle, etape: p.etape, etapeLibelle: R.etapeLibelle,
     payeLe: p.payeLe, horsStripe: p.horsStripe || null, enLigne: !!p.paymentIntent, valableJusqu: p.valableJusqu, priseEnCharge: p.priseEnCharge,
     reservationLe: (p.surPlace && p.surPlace.saisieLe) || p.cree, realiseeLe: p.realisation ? p.realisation.le : null, apporteur: (p.surPlace && p.surPlace.apporteur) || "",
-    hotel: p.surPlace && p.surPlace.hotel ? { id: p.surPlace.hotel.id, nom: p.surPlace.hotel.nom, paiement: p.surPlace.hotel.paiement, chambre: p.surPlace.hotel.chambre || "" } : null,
+    pro: p.surPlace && p.surPlace.pro ? { id: p.surPlace.pro.id, nom: p.surPlace.pro.nom, type: p.surPlace.pro.type, paiement: p.surPlace.pro.paiement, reference: p.surPlace.pro.reference || "" } : null,
     client: D ? { prenom: D.client.prenom, nom: D.client.nom, telephone: D.client.telephone, email: D.client.email } : null,
     trajet: D ? { depart: D.prestation.depart, destination: D.prestation.destination, vehicule: D.prestation.vehicule, passagers: D.prestation.passagers,
       distanceKm: D.estimation && D.estimation.distanceKm } : null,

@@ -315,7 +315,7 @@
     if (PAYE.indexOf(c.statut) >= 0) return ["Payée", "ok"];
     if (c.statut === "en_cours") return ["Paiement en cours", "att"];
     if (c.statut === "a_verifier") return ["À vérifier", "ko"];
-    if (c.statut === "en_attente" && c.hotel && c.hotel.paiement === "chambre") return ["Note hôtel", "att"];
+    if (c.statut === "en_attente" && c.pro && c.pro.paiement === "compte") return ["Réglée par " + (c.pro.type === "hotel" ? "l'hôtel" : "le partenaire"), "att"];
     if (c.statut === "en_attente") return ["À encaisser", "att"];
     if (c.statut === "expire") return ["Lien expiré", "ko"];
     return [c.statutLibelle || c.statut, "ko"];
@@ -334,7 +334,7 @@
     $("#cMontant").textContent = eur(c.montant);
     var T = c.trajet || {}, C = c.client || {};
     $("#cTrajet").innerHTML = "<b>" + esc(T.depart || "") + "</b> → <b>" + esc(T.destination || "") + "</b><br>" +
-      esc([[C.prenom, C.nom].filter(Boolean).join(" "), (T.vehicule || "").split(" — ")[0], T.passagers ? T.passagers + " pass." : "", c.apporteur ? "via " + c.apporteur : "", c.hotel && c.hotel.paiement === "chambre" ? "sur la note de la chambre " + c.hotel.chambre + " (relevé de l'hôtel)" : ""].filter(Boolean).join(" · "));
+      esc([[C.prenom, C.nom].filter(Boolean).join(" "), (T.vehicule || "").split(" — ")[0], T.passagers ? T.passagers + " pass." : "", c.apporteur ? "via " + c.apporteur : "", c.pro && c.pro.paiement === "compte" ? (c.pro.type === "hotel" ? "sur la note de la chambre " + c.pro.reference : "réglée par " + c.pro.nom + (c.pro.reference ? " (réf. " + c.pro.reference + ")" : "")) + " · relevé mensuel" : ""].filter(Boolean).join(" · "));
     $("#cJustif").textContent = "Réservation enregistrée le " + dateHeureFr(c.reservationLe) + " — prise en charge " + dateHeureFr(c.priseEnCharge) +
       (c.ajustement ? " — prix ajusté (grille " + (c.ajustement.de != null ? eur(c.ajustement.de) : "—") + ") : " + c.ajustement.motif : "");
 
@@ -343,7 +343,7 @@
     rendrePartenaire(c);
     var aPayer = ["en_attente", "expire"].indexOf(c.statut) >= 0, paye = PAYE.indexOf(c.statut) >= 0;
     var surOnyva = !!(c.onyva && c.onyva.etat !== "annulee");
-    var noteHotel = !!(c.hotel && c.hotel.paiement === "chambre");
+    var noteHotel = !!(c.pro && c.pro.paiement === "compte");
     $("#cPayer").hidden = !(c.statut === "en_attente" || c.statut === "en_cours") || !!c.partenaire || surOnyva || noteHotel;   // confiée : le partenaire encaisse avec son lien
     var secours = !!(c.partenaire && !c.partenaire.retire) && !surOnyva;   // confiée à un chauffeur : clôture à la main possible
     $("#cAutre").hidden = !aPayer || surOnyva || (!!c.partenaire && !secours);
@@ -416,11 +416,11 @@
     if ($("#cOnyva").hidden) return;
     $("#oForm").hidden = !formOk; $("#oSuivi").hidden = !O || formOk;
     if (formOk) {
-      var conv = typeOnyva() === "conventionne", comC = Math.round(c.montant * 10) / 100, note = !!(c.hotel && c.hotel.paiement === "chambre");
+      var conv = typeOnyva() === "conventionne", comC = Math.round(c.montant * 10) / 100, note = !!(c.pro && c.pro.paiement === "compte");
       $("#oDiffAide").textContent = DIFF_AIDE[diffOnyva()];
       $("#oPaieBloc").hidden = conv || note;
       if (note && !conv) {
-        $("#oCalcul").innerHTML = "Sur la note de la chambre (" + esc(c.hotel.nom) + ") : <b>rien à encaisser à bord</b>, pas d'acompte · vous versez <b>" + eur(Math.round(c.montant * 90) / 100) + "</b> au chauffeur (lundi).";
+        $("#oCalcul").innerHTML = "Réglée par " + esc(c.pro.nom) + " : <b>rien à encaisser à bord</b>, pas d'acompte · vous versez <b>" + eur(Math.round(c.montant * 90) / 100) + "</b> au chauffeur (lundi).";
         $("#oAide").textContent = "Le client reçoit par SMS le chauffeur et son code de prise en charge. L'hôtel vous règle sur son relevé mensuel.";
         return;
       }
@@ -445,13 +445,13 @@
       echec_publication: "ONYVA n'a pas accepté la course : " + esc(O.erreur || "")
     };
     var conv = O.mode === "conventionne", DIFF = { onyva: "tout ONYVA", reseau_prio: "votre réseau d'abord", reseau_seul: "votre réseau seulement" }, TYP = { indifferent: "taxi ou VTC", taxi: "taxi", conventionne: "taxi conventionné" };
-    $("#oEtat").innerHTML = (et[O.etat] || esc(O.etat)) + "<br><span class=\"ch-muted ch-petit\">" + (conv ? "Course conventionnée · pas d'acompte" : O.mode === "compte" ? "Sur la note de la chambre (hôtel) · rien à encaisser à bord" : "Client " + (O.mode === "especes" ? "en espèces" : "par carte") + " · acompte " + eur(O.acompte) + (O.acomptePaye ? " payé ✓" : " à payer") + " · solde à bord " + eur(O.solde)) + " · " + (TYP[O.typeChauffeur] || "taxi ou VTC") + " · " + (DIFF[O.diffusion] || "tout ONYVA") + "</span>";
+    $("#oEtat").innerHTML = (et[O.etat] || esc(O.etat)) + "<br><span class=\"ch-muted ch-petit\">" + (conv ? "Course conventionnée · pas d'acompte" : O.mode === "compte" ? "Réglée par le partenaire · rien à encaisser à bord" : "Client " + (O.mode === "especes" ? "en espèces" : "par carte") + " · acompte " + eur(O.acompte) + (O.acomptePaye ? " payé ✓" : " à payer") + " · solde à bord " + eur(O.solde)) + " · " + (TYP[O.typeChauffeur] || "taxi ou VTC") + " · " + (DIFF[O.diffusion] || "tout ONYVA") + "</span>";
     $("#oEtapes").innerHTML = (conv || O.mode === "compte" ? [] : [["Acompte payé", O.acomptePaye]]).concat([ ["Publiée sur ONYVA", ["publiee", "chauffeur", "terminee"].indexOf(O.etat) >= 0 || !!O.refOnyva], ["Chauffeur trouvé", !!ch], ["Terminée", O.etat === "terminee" || fini]])
       .map(function (e) { return '<li class="' + (e[1] ? "is-fait" : "") + '"><span>' + esc(e[0]) + "</span><b>" + (e[1] ? "✓" : "—") + "</b></li>"; }).join("");
     var A = O.annulation;
     $("#oComptes").textContent = A ? (A.tardive ? "Annulation tardive : acompte conservé, vous versez " + eur(A.indemnite) + " de dédommagement au chauffeur." : A.aRembourser ? "Plus de 24 h avant : remboursez l'acompte au client (dans /documents)." : "")
       : conv ? "Le taxi encaisse " + eur(O.prix) + " : il vous doit " + eur(O.commission) + " de commission, à lui facturer."
-      : O.mode === "compte" ? "Réglée par l'hôtel sur relevé mensuel : vous versez " + eur(O.part) + " au chauffeur (lundi)."
+      : O.mode === "compte" ? "Réglée par le partenaire sur relevé mensuel : vous versez " + eur(O.part) + " au chauffeur (lundi)."
       : (O.mode === "especes" ? "Le chauffeur encaisse " + eur(O.solde) + " en espèces : rien à lui reverser." : "Le client paie " + eur(O.solde) + " par votre lien à bord : vous versez " + eur(O.part) + " au chauffeur (lundi).");
     var attente = !conv && O.mode !== "compte" && !O.acomptePaye && ["attente_acompte", "publiee", "chauffeur"].indexOf(O.etat) >= 0;
     $("#oAcompteBtns").hidden = !attente;
@@ -462,7 +462,7 @@
   $("#oConfier").addEventListener("click", function () {
     var c = etat.course; if (!c) return;
     var b = $("#oConfier"); occupe(b, true); msg($("#oMsg"), "Envoi à ONYVA…", true);
-    api("onyva-confier", { ref: c.ref, paiement: c.hotel && c.hotel.paiement === "chambre" && typeOnyva() !== "conventionne" ? "compte" : choixOnyva(), typeChauffeur: typeOnyva(), diffusion: diffOnyva() }).then(function (j) {
+    api("onyva-confier", { ref: c.ref, paiement: c.pro && c.pro.paiement === "compte" && typeOnyva() !== "conventionne" ? "compte" : choixOnyva(), typeChauffeur: typeOnyva(), diffusion: diffOnyva() }).then(function (j) {
       occupe(b, false);
       if (!j.ok) { msg($("#oMsg"), j.message || "Impossible de confier la course."); if (j.course) rendreCourse(j.course); return; }
       msg($("#oMsg"), j.lienAcompte ? "Envoyez maintenant le lien d'acompte au client." : "Course publiée sur ONYVA.", true);
@@ -818,81 +818,99 @@
     return true;
   } };
 
-  /* ---------- Hôtels partenaires ---------- */
-  var hEtat = { liste: [], ed: null, releve: null, mois: "" };
+  /* ---------- Partenaires (hôtels, domaines, entreprises…) ---------- */
+  var hEtat = { liste: [], ed: null, releve: null, mois: "", types: {}, base: "", lienTouche: false };
   function moisCourant() { return new Date().toLocaleDateString("fr-CA", { timeZone: "Europe/Paris" }).slice(0, 7); }
   function moisFr(m) { var d = new Date(m + "-15T12:00:00Z"); var t = d.toLocaleDateString("fr-FR", { month: "long", year: "numeric" }); return t.charAt(0).toUpperCase() + t.slice(1); }
   function decaler(m, k) { var a = +m.slice(0, 4), b = +m.slice(5, 7) - 1 + k; a += Math.floor(b / 12); b = ((b % 12) + 12) % 12; return a + "-" + ("0" + (b + 1)).slice(-2); }
-  function payTxt(h) { return h.paiements.map(function (p) { return p === "sms" ? "SMS" : "note de chambre"; }).join(" + "); }
+  function nomDeLien(v) { return String(v || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/['’]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 50).replace(/-+$/, ""); }
+  function libCompte(type, nom) { return type === "hotel" ? "Sur la note de la chambre" : "Réglé par " + (nom || "le partenaire"); }
+  function payTxt(h) { return h.paiements.map(function (p) { return p === "sms" ? "SMS" : libCompte(h.type, "le partenaire").toLowerCase(); }).join(" + "); }
   function chargerHotels() {
     $("#hListe").innerHTML = '<p class="ch-muted ch-centre">Chargement…</p>';
-    api("hotels").then(function (j) {
+    api("pros").then(function (j) {
       if (!j.ok) { $("#hListe").innerHTML = '<p class="ch-msg">' + esc(j.message || "Erreur.") + "</p>"; return; }
-      hEtat.liste = j.hotels || [];
+      hEtat.liste = j.partenaires || []; hEtat.types = j.types || {}; hEtat.base = (j.base || "").replace(/^https?:\/\//, "");
+      $("#hType").innerHTML = '<option value="">Choisir…</option>' + Object.keys(hEtat.types).map(function (k) { return '<option value="' + k + '">' + esc(hEtat.types[k]) + "</option>"; }).join("");
+      $("#hBase").textContent = hEtat.base || "elev8privatedriver.com/partenaires/";
       $("#hListe").innerHTML = hEtat.liste.length ? hEtat.liste.map(function (h, i) {
-        return '<button type="button" class="ch-item" data-h="' + i + '"><span class="ch-item__haut"><span class="ch-item__prix ch-item__prix--nom">' + esc(h.nom) + '</span><span class="ch-chip ch-chip--' + (h.actif ? "ok" : "ko") + '">' + (h.actif ? "Actif" : "Coupé") + "</span></span>" +
-          '<span class="ch-item__trajet">' + esc(h.adresse) + '</span><span class="ch-item__bas">Commission ' + String(h.commissionPct).replace(".", ",") + " % · " + esc(payTxt(h)) + (h.onyvaAuto ? " · ONYVA auto" : " · passe par vous") + "</span></button>";
-      }).join("") : '<p class="ch-muted">Aucun hôtel partenaire pour l\'instant. Ajoutez-en un : il recevra un lien privé pour réserver ses courses.</p>';
+        return '<button type="button" class="ch-item" data-h="' + i + '"><span class="ch-item__haut"><span class="ch-item__prix ch-item__prix--nom">' + esc(h.nom) + '</span><span class="ch-chip ch-chip--' + (h.actif ? "ok" : "ko") + '">' + (h.actif ? esc(h.typeLibelle) : "Coupé") + "</span></span>" +
+          '<span class="ch-item__trajet">/partenaires/' + esc(h.lien) + '</span><span class="ch-item__bas">Commission ' + String(h.commissionPct).replace(".", ",") + " % · " + esc(payTxt(h)) + (h.onyvaAuto ? " · ONYVA auto" : " · passe par vous") + "</span></button>";
+      }).join("") : '<p class="ch-muted">Aucun partenaire pour l\'instant. Ajoutez un hôtel, un domaine, une entreprise… : il reçoit son lien et un code d\'accès pour réserver ses courses.</p>';
     });
   }
+  function majCompteTxt() { $("#hCompteTxt").textContent = libCompte($("#hType").value, $("#hNom").value.trim()) + " (relevé mensuel)"; }
   function ouvrirForm(h) {
-    hEtat.ed = h || null; $("#hForm").hidden = false; $("#hLien").hidden = true; $("#hReleve").hidden = true; $("#hAjouter").hidden = true; msg($("#hMsg"), "");
-    $("#hFormTitre").textContent = h ? h.nom : "Nouvel hôtel";
-    $("#hNom").value = h ? h.nom : ""; $("#hAdresse").value = h ? h.adresse : ""; $("#hCom").value = h ? String(h.commissionPct).replace(".", ",") : "10";
-    $("#hSms").checked = h ? h.paiements.indexOf("sms") >= 0 : true; $("#hChambre").checked = h ? h.paiements.indexOf("chambre") >= 0 : true;
+    hEtat.ed = h || null; hEtat.lienTouche = !!h; $("#hForm").hidden = false; $("#hLien").hidden = true; $("#hReleve").hidden = true; $("#hAjouter").hidden = true; msg($("#hMsg"), "");
+    $("#hFormTitre").textContent = h ? h.nom : "Nouveau partenaire";
+    $("#hType").value = h ? h.type : ""; $("#hNom").value = h ? h.nom : ""; $("#hLienNom").value = h ? h.lien : ""; $("#hAdresse").value = h ? h.adresse : ""; $("#hCom").value = h ? String(h.commissionPct).replace(".", ",") : "10";
+    $("#hSms").checked = h ? h.paiements.indexOf("sms") >= 0 : true; $("#hCompte").checked = h ? h.paiements.indexOf("compte") >= 0 : true;
     $("#hOnyva").checked = h ? h.onyvaAuto : true; $("#hActif").checked = h ? h.actif : true;
-    $("#hActifBloc").hidden = !h; $("#hActions").hidden = !h;
+    $("#hActifBloc").hidden = !h; $("#hActions").hidden = !h; majCompteTxt();
     $("#hForm").scrollIntoView({ block: "start" });
   }
   function fermerForm() { $("#hForm").hidden = true; $("#hReleve").hidden = true; $("#hAjouter").hidden = false; hEtat.ed = null; }
-  function montrerLien(h) {
-    $("#hLien").hidden = false; $("#hLienTxt").textContent = h.lien;
-    $("#hMail").href = "mailto:?subject=" + encodeURIComponent("ELEV8 — votre espace de réservation") + "&body=" + encodeURIComponent("Bonjour,\n\nVoici le lien de réservation des courses ELEV8 pour l'accueil de " + h.nom + " (à garder en favori, ne pas transmettre) :\n" + h.lien + "\n\nL'équipe ELEV8");
+  function montrerAcces(h, titre) {
+    $("#hLien").hidden = false; $("#hLienTitre").textContent = titre || "Accès de " + h.nom; $("#hLienTxt").textContent = h.adresseLien;
+    $("#hCodeBloc").hidden = !h.code; $("#hCodeTxt").textContent = h.code || "";
+    $("#hLienAide").hidden = !h.code;
+    hEtat.texteAcces = "Espace de réservation ELEV8 — " + h.nom + "\n" + h.adresseLien + (h.code ? "\nCode d'accès : " + h.code : "");
+    $("#hMail").href = "mailto:?subject=" + encodeURIComponent("ELEV8 — votre espace de réservation") + "&body=" + encodeURIComponent("Bonjour,\n\nVoici votre espace de réservation des courses ELEV8 (à garder en favori) :\n" + h.adresseLien + (h.code ? "\n\nCode d'accès (à saisir une seule fois sur chaque ordinateur ou tablette, ne pas transmettre) : " + h.code : "") + "\n\nL'équipe ELEV8");
+    $("#hLien").scrollIntoView({ block: "start" });
   }
   $("#hListe").addEventListener("click", function (e) { var b = e.target.closest("[data-h]"); if (b) ouvrirForm(hEtat.liste[+b.getAttribute("data-h")]); });
   $("#hAjouter").addEventListener("click", function () { ouvrirForm(null); });
   $("#hFermer").addEventListener("click", fermerForm);
+  $("#hNom").addEventListener("input", function () { if (!hEtat.lienTouche) $("#hLienNom").value = nomDeLien($("#hNom").value); majCompteTxt(); });
+  $("#hType").addEventListener("change", majCompteTxt);
+  $("#hLienNom").addEventListener("input", function () { hEtat.lienTouche = true; });
+  $("#hLienNom").addEventListener("blur", function () { $("#hLienNom").value = nomDeLien($("#hLienNom").value); });
   $("#hEnregistrer").addEventListener("click", function () {
-    var b = $("#hEnregistrer"), pay = []; if ($("#hSms").checked) pay.push("sms"); if ($("#hChambre").checked) pay.push("chambre");
-    var corps = { nom: $("#hNom").value, adresse: $("#hAdresse").value, commissionPct: $("#hCom").value, paiements: pay, onyvaAuto: $("#hOnyva").checked, actif: $("#hActif").checked };
-    if (hEtat.ed) corps.id = hEtat.ed.id;
+    var b = $("#hEnregistrer"), pay = []; if ($("#hSms").checked) pay.push("sms"); if ($("#hCompte").checked) pay.push("compte");
+    var corps = { type: $("#hType").value, nom: $("#hNom").value, lien: nomDeLien($("#hLienNom").value || $("#hNom").value), adresse: $("#hAdresse").value, commissionPct: $("#hCom").value, paiements: pay, onyvaAuto: $("#hOnyva").checked, actif: $("#hActif").checked };
+    if (hEtat.ed) {
+      corps.id = hEtat.ed.id;
+      if (corps.lien !== hEtat.ed.lien && !window.confirm("Changer le lien en /partenaires/" + corps.lien + " ? L'ancien lien ne marchera plus (le code reste le même).")) return;
+    }
     occupe(b, true);
-    api("hotel-enregistrer", corps).then(function (j) {
+    api("pro-enregistrer", corps).then(function (j) {
       occupe(b, false);
       if (!j.ok) { msg($("#hMsg"), j.message || "Enregistrement impossible."); return; }
       var nouveau = !hEtat.ed; chargerHotels();
-      if (nouveau) { fermerForm(); montrerLien(j.hotel); } else { hEtat.ed = j.hotel; msg($("#hMsg"), "Enregistré.", true); }
+      if (nouveau) { fermerForm(); montrerAcces(j.partenaire, "Partenaire créé · accès à transmettre"); }
+      else { hEtat.ed = j.partenaire; msg($("#hMsg"), "Enregistré.", true); if (j.partenaire.lienChange) montrerAcces(j.partenaire, "Nouveau lien de " + j.partenaire.nom); }
     });
   });
-  $("#hNouveauLien").addEventListener("click", function () {
-    if (!hEtat.ed || !window.confirm("Créer un nouveau lien pour " + hEtat.ed.nom + " ? L'ancien lien ne marchera plus.")) return;
-    api("hotel-lien", { id: hEtat.ed.id }).then(function (j) { if (!j.ok) { msg($("#hMsg"), j.message); return; } montrerLien(j.hotel); $("#hLien").scrollIntoView({ block: "start" }); });
+  $("#hNouveauCode").addEventListener("click", function () {
+    if (!hEtat.ed || !window.confirm("Créer un nouveau code pour " + hEtat.ed.nom + " ? Tous leurs appareils devront saisir le nouveau code.")) return;
+    api("pro-code", { id: hEtat.ed.id }).then(function (j) { if (!j.ok) { msg($("#hMsg"), j.message); return; } montrerAcces(j.partenaire, "Nouveau code de " + j.partenaire.nom); });
   });
   $("#hCopier").addEventListener("click", function () {
-    var t = $("#hLienTxt").textContent;
-    (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { $("#hCopier").textContent = "Copié ✓"; setTimeout(function () { $("#hCopier").textContent = "Copier"; }, 1800); }, function () { window.prompt("Copiez le lien :", t); });
+    var t = hEtat.texteAcces || $("#hLienTxt").textContent;
+    (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { $("#hCopier").textContent = "Copié ✓"; setTimeout(function () { $("#hCopier").textContent = "Copier"; }, 1800); }, function () { window.prompt("Copiez :", t); });
   });
   function chargerReleve() {
     var box = $("#hReleve"); box.hidden = false; box.innerHTML = '<p class="ch-muted ch-centre">Chargement…</p>';
-    api("hotel-releve", { id: hEtat.ed.id, mois: hEtat.mois }).then(function (j) { if (!j.ok) { box.innerHTML = '<p class="ch-msg">' + esc(j.message) + "</p>"; return; } afficherReleve(j.releve); });
+    api("pro-releve", { id: hEtat.ed.id, mois: hEtat.mois }).then(function (j) { if (!j.ok) { box.innerHTML = '<p class="ch-msg">' + esc(j.message) + "</p>"; return; } afficherReleve(j.releve); });
   }
   function afficherReleve(R) {
     hEtat.releve = R;
     var h = '<div class="ch-mois"><button type="button" class="ch-btn" data-m="-1" aria-label="Mois précédent">‹</button><p class="ch-lab ch-centre">Relevé · ' + esc(moisFr(R.mois)) + '</p><button type="button" class="ch-btn" data-m="1" aria-label="Mois suivant">›</button></div>';
+    var refLib = function (l) { return l.reference ? (R.type === "hotel" ? " · ch. " : " · réf. ") + esc(l.reference) : ""; };
     h += R.lignes.length ? '<table class="ch-table">' + R.lignes.map(function (l) {
-      return "<tr><td>" + esc(new Date(l.priseEnCharge).toLocaleString("fr-FR", { timeZone: "Europe/Paris", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })) + "<br><span class=\"ch-muted ch-petit\">" + esc(l.client) + "</span></td><td>" + esc(l.trajet) + "<br><span class=\"ch-muted ch-petit\">" + (l.paiement === "chambre" ? "Note ch. " + esc(l.chambre) + (l.regle ? " · réglée ✓" : "") : "Payée par le client") + (l.effectuee ? "" : " · à venir") + "</span></td><td>" + esc(eur(l.prix)) + "</td></tr>";
+      return "<tr><td>" + esc(new Date(l.priseEnCharge).toLocaleString("fr-FR", { timeZone: "Europe/Paris", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })) + "<br><span class=\"ch-muted ch-petit\">" + esc(l.client) + "</span></td><td>" + esc(l.trajet) + "<br><span class=\"ch-muted ch-petit\">" + (l.paiement === "compte" ? esc(R.libelleCompte) + refLib(l) + (l.regle ? " · réglée ✓" : "") : "Payée par le client") + (l.effectuee ? "" : " · à venir") + "</span></td><td>" + esc(eur(l.prix)) + "</td></tr>";
     }).join("") + "</table>" : '<p class="ch-muted">Aucune course ce mois-ci.</p>';
-    h += '<div class="ch-totaux"><span>Sur la note des chambres</span><b>' + esc(eur(R.totalChambre)) + "</b>" + (R.dejaRegle ? "<span>Déjà réglé par l'hôtel</span><b>− " + esc(eur(R.dejaRegle)) + "</b>" : "") +
-      "<span>Commission de l'hôtel (" + String(R.commissionPct).replace(".", ",") + " %, courses effectuées)</span><b>− " + esc(eur(R.commission)) + "</b><span>" + (R.net >= 0 ? "L'hôtel vous doit" : "Vous devez à l'hôtel") + "</span><b>" + esc(eur(Math.abs(R.net))) + "</b></div>";
-    if (R.resteChambre > 0) h += '<button type="button" class="ch-btn ch-btn--or" id="hRegle">Virement de l\'hôtel reçu : marquer réglé</button>';
+    h += '<div class="ch-totaux"><span>' + esc(R.libelleCompte) + '</span><b>' + esc(eur(R.totalCompte)) + "</b>" + (R.dejaRegle ? "<span>Déjà réglé par le partenaire</span><b>− " + esc(eur(R.dejaRegle)) + "</b>" : "") +
+      "<span>Commission du partenaire (" + String(R.commissionPct).replace(".", ",") + " %, courses effectuées)</span><b>− " + esc(eur(R.commission)) + "</b><span>" + (R.net >= 0 ? "Le partenaire vous doit" : "Vous devez au partenaire") + "</span><b>" + esc(eur(Math.abs(R.net))) + "</b></div>";
+    if (R.resteCompte > 0) h += '<button type="button" class="ch-btn ch-btn--or" id="hRegle">Virement du partenaire reçu : marquer réglé</button>';
     $("#hReleve").innerHTML = h;
   }
   $("#hReleveBtn").addEventListener("click", function () { hEtat.mois = moisCourant(); chargerReleve(); setTimeout(function () { $("#hReleve").scrollIntoView({ block: "start" }); }, 300); });
   $("#hReleve").addEventListener("click", function (e) {
     var m = e.target.closest("[data-m]"); if (m) { hEtat.mois = decaler(hEtat.mois, +m.getAttribute("data-m")); chargerReleve(); return; }
     if (e.target.closest("#hRegle")) {
-      if (!window.confirm("Marquer comme réglées les courses de " + moisFr(hEtat.mois) + " mises sur la note (" + eur(hEtat.releve.resteChambre) + ") ?")) return;
-      api("hotel-regle", { id: hEtat.ed.id, mois: hEtat.mois }).then(function (j) { if (!j.ok) { msg($("#hMsg"), j.message); return; } afficherReleve(j.releve); });
+      if (!window.confirm("Marquer comme réglées les courses de " + moisFr(hEtat.mois) + " réglées par le partenaire (" + eur(hEtat.releve.resteCompte) + ") ?")) return;
+      api("pro-regle", { id: hEtat.ed.id, mois: hEtat.mois }).then(function (j) { if (!j.ok) { msg($("#hMsg"), j.message); return; } afficherReleve(j.releve); });
     }
   });
 

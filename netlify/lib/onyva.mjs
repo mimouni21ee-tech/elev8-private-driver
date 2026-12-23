@@ -60,8 +60,8 @@ async function corpsPublication(p, now, acomptePaye) {
   const infos = [x.trajet === "ar" ? "Aller-retour" : "", x.attenteMin ? "Attente " + x.attenteMin + " min" : ""].filter(Boolean).join(" · ");
   return { ref: p.ref, depart: T.depart || "", destination: T.destination || "", quand: Date.parse(p.priseEnCharge) - now < 25 * 60_000 ? "maintenant" : "plus_tard", priseEnCharge: Date.parse(p.priseEnCharge),
     passagers: T.passagers || 1, prix: o.prixCents / 100, commissionPct: COMMISSION_PCT, client: { prenom: C.prenom || "", nom: C.nom || "", telephone: C.telephone || "" },
-    infos: [infos, p.surPlace && p.surPlace.hotel ? "Client de l'hôtel " + p.surPlace.hotel.nom : "", p.surPlace && p.surPlace.hotel && p.surPlace.hotel.infos ? p.surPlace.hotel.infos : ""].filter(Boolean).join(" · ").slice(0, 300),
-    bagages: p.surPlace && p.surPlace.hotel && p.surPlace.hotel.bagages != null ? p.surPlace.hotel.bagages : undefined, paiement: o.mode, acompte: o.acompteCents / 100, acomptePaye: !!acomptePaye,
+    infos: [infos, p.surPlace && p.surPlace.pro ? "Client de " + p.surPlace.pro.nom : "", p.surPlace && p.surPlace.pro && p.surPlace.pro.infos ? p.surPlace.pro.infos : ""].filter(Boolean).join(" · ").slice(0, 300),
+    bagages: p.surPlace && p.surPlace.pro && p.surPlace.pro.bagages != null ? p.surPlace.pro.bagages : undefined, paiement: o.mode, acompte: o.acompteCents / 100, acomptePaye: !!acomptePaye,
     diffusion: o.diffusion || "onyva", typeChauffeur: o.mode === "conventionne" ? "conventionne" : o.typeChauffeur || "indifferent" };
 }
 
@@ -83,10 +83,10 @@ export async function confierOnyva({ ref, paiement, diffusion, typeChauffeur, or
   const prixCents = p.montantCents;
   if (conv || compte) {
     // course conventionnée : le taxi encaisse tout (CPAM ou patient) et doit sa commission à ELEV8 ; pas d'acompte ni de lien ELEV8
-    // course « compte » (client d'un hôtel partenaire, sur la note de la chambre) : le client ne paie rien à bord, ELEV8 verse sa part au chauffeur
+    // course « compte » (client d'un partenaire réglé par lui : note de la chambre d'un hôtel, domaine, entreprise…) : le client ne paie rien à bord, ELEV8 verse sa part au chauffeur
     if (p.sessionActive) { try { await expirerSession(p.sessionActive); } catch { /* déjà fermée */ } }
     const oc = { mode, diffusion: dif, typeChauffeur: typ, prixCents, acompteCents: 0, acompteRef: null, acompteJeton: null, etat: "publication", confieLe: new Date(now).toISOString(), chauffeur: null, acomptePayeLe: null };
-    const rc = await modifier(st, p.jeton, (x) => (x.statut === "en_attente" ? note({ ...x, sessionActive: null, onyva: oc }, (compte ? "confiée sur ONYVA (réglée par l'hôtel partenaire : rien à encaisser auprès du client)" : "confiée sur ONYVA (course conventionnée : le chauffeur encaisse, commission due à ELEV8)"), now) : null));
+    const rc = await modifier(st, p.jeton, (x) => (x.statut === "en_attente" ? note({ ...x, sessionActive: null, onyva: oc }, (compte ? "confiée sur ONYVA (réglée par le partenaire : rien à encaisser auprès du client)" : "confiée sur ONYVA (course conventionnée : le chauffeur encaisse, commission due à ELEV8)"), now) : null));
     if (!rc.change) return { erreur: [409, "La course a changé entre-temps."] };
     return publier(rc.p, now, false, origine);
   }
@@ -138,13 +138,13 @@ export async function evenement(e, { origine, now = P.now() }) {
   if (e.evenement === "acceptee") {
     const nom = [ch.prenom, ch.societe ? "(" + ch.societe + ")" : ""].filter(Boolean).join(" ").slice(0, 80) || "Chauffeur ONYVA";
     if (p.onyva.mode === "compte") {
-      // client d'un hôtel partenaire : rien à encaisser à bord, pas de lien partenaire
+      // client d'un partenaire (hôtel, domaine, entreprise…) réglé par lui : rien à encaisser à bord, pas de lien partenaire
       const chauffeur = { prenom: ch.prenom || "", nom: ch.nom || "", societe: ch.societe || "", telephone: ch.telephone || "", vehicule: [v.marque, v.modele].filter(Boolean).join(" "), couleur: v.couleur || "", plaque: v.plaque || "", le: new Date(now).toISOString() };
-      await modifier(st, p.jeton, (x) => note({ ...x, onyva: { ...x.onyva, etat: "chauffeur", chauffeur } }, "ONYVA : acceptée par " + nom + " (réglée par l'hôtel)", now));
+      await modifier(st, p.jeton, (x) => note({ ...x, onyva: { ...x.onyva, etat: "chauffeur", chauffeur } }, "ONYVA : acceptée par " + nom + " (réglée par le partenaire)", now));
       const m = montants(p.onyva);
       await alerte("onyva_acceptee_" + e.onyva.id + "_" + (ch.id || "") + "_" + e.le, "Chauffeur trouvé sur ONYVA — " + nom, [
         "Véhicule : " + [chauffeur.vehicule, chauffeur.couleur, chauffeur.plaque].filter(Boolean).join(" "), "Téléphone : " + chauffeur.telephone,
-        "Course sur la note de la chambre (" + ((p.surPlace && p.surPlace.hotel && p.surPlace.hotel.nom) || "hôtel partenaire") + ") : le client ne paie rien à bord. Part du chauffeur à lui verser lundi : " + m.part.toFixed(2).replace(".", ",") + " €."]);
+        "Course réglée par " + ((p.surPlace && p.surPlace.pro && p.surPlace.pro.nom) || "le partenaire") + " (relevé mensuel) : le client ne paie rien à bord. Part du chauffeur à lui verser lundi : " + m.part.toFixed(2).replace(".", ",") + " €."]);
       return { status: 200, corps: { ok: true } };
     }
     if (p.onyva.mode === "conventionne") {
@@ -218,7 +218,7 @@ export async function soldePaye(p, moyen) {
 export function comptesOnyva(p, payeEspeces, paye) {
   if (p.onyva.mode === "compte") { const mc = montants(p.onyva), fc = (x) => x.toFixed(2).replace(".", ",") + " €";
     return { montant: mc.prix, commission: mc.commission, part: mc.part, especes: false, paye: !!paye, acompte: 0, reverser: mc.part, aFacturer: 0, sens: "part_a_reverser",
-      libelle: "Réglée par l'hôtel (note de la chambre) : vous versez " + fc(mc.part) + " au chauffeur (lundi)" }; }
+      libelle: "Réglée par " + ((p.surPlace && p.surPlace.pro && p.surPlace.pro.nom) || "le partenaire") + " (relevé mensuel) : vous versez " + fc(mc.part) + " au chauffeur (lundi)" }; }
   if (p.onyva.mode === "conventionne") { const mc = montants(p.onyva), fc = (x) => x.toFixed(2).replace(".", ",") + " €";
     return { montant: mc.prix, commission: mc.commission, part: mc.part, especes: false, paye: !!paye, acompte: 0, reverser: 0, aFacturer: mc.commission, sens: "commission_a_facturer",
       libelle: "Course conventionnée : le chauffeur encaisse " + fc(mc.prix) + " · il vous doit " + fc(mc.commission) + " de commission (à lui facturer)" }; }

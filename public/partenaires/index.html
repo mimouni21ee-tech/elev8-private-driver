@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>ELEV8 · Réservation partenaire</title>
+<title>ELEV8 · Espace partenaire</title>
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#0b0a09">
@@ -11,12 +11,13 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,400;6..96,500&family=Jost:wght@300;400;500&display=swap">
-<link rel="stylesheet" href="/assets/css/chauffeur.css?v=20261223b">
-<link rel="stylesheet" href="/assets/css/hotel.css?v=20261223b">
+<link rel="stylesheet" href="/assets/css/chauffeur.css?v=20261223c">
+<link rel="stylesheet" href="/assets/css/espace-pro.css?v=20261223c">
 </head>
 <body>
-<!-- Espace de réservation d'un hôtel partenaire ELEV8 (non référencé). Accès par lien privé /hotel/#<jeton>.
-     API : /hotel-api (netlify/functions/hotel.mjs). Le prix vient toujours de la grille ELEV8. -->
+<!-- Espace de réservation d'un partenaire ELEV8 (hôtel, domaine, entreprise… ; non référencé).
+     Adresse : /partenaires/<nom-du-lien> + code d'accès à 6 chiffres saisi une fois par appareil.
+     API : /espace-pro-api (netlify/functions/espace-pro.mjs). Le prix vient toujours de la grille ELEV8. -->
 <header class="ch-top">
   <span class="ch-brand"><span class="ch-mono">E8</span><span>ELEV8 <em>Partenaire</em></span></span>
   <span class="ho-hotel" id="hoNom"></span>
@@ -24,8 +25,19 @@
 
 <main class="ch ho">
   <section id="vueErreur" class="ch-card" hidden>
-    <h1 class="ch-h1">Lien non valide</h1>
-    <p class="ch-muted" id="erreurTxt">Ce lien de réservation n'est pas valide ou a été désactivé. Contactez ELEV8 pour obtenir votre lien.</p>
+    <h1 class="ch-h1">Espace introuvable</h1>
+    <p class="ch-muted" id="erreurTxt">Cet espace de réservation n'existe pas ou a été désactivé. Contactez ELEV8.</p>
+  </section>
+
+  <section id="vueCode" class="ch-card" hidden>
+    <p class="ch-lab">Espace de réservation</p>
+    <h1 class="ch-h1" id="codeNom"></h1>
+    <p class="ch-muted">Saisissez le code d'accès donné par ELEV8. Il n'est demandé qu'une fois sur cet appareil.</p>
+    <form id="codeForm" class="ch-stack">
+      <label class="ch-field"><span>Code d'accès</span><input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]*" class="ho-codein"></label>
+      <button class="ch-btn ch-btn--or" type="submit" id="btnCode">Ouvrir</button>
+      <p class="ch-msg" id="codeMsg" role="alert"></p>
+    </form>
   </section>
 
   <nav class="ch-tabs ho-tabs" id="onglets" hidden>
@@ -85,9 +97,9 @@
         <p class="ch-lab">Paiement</p>
         <div class="ho-choix" id="choixPaiement">
           <label id="optSms"><input type="radio" name="paiement" value="sms"><span><b>Le client paie par SMS</b><small>Il reçoit un lien pour régler l'acompte par carte, puis le solde à bord.</small></span></label>
-          <label id="optChambre"><input type="radio" name="paiement" value="chambre"><span><b>Sur la note de la chambre</b><small>Le client ne paie rien au chauffeur. L'hôtel règle ELEV8 sur relevé mensuel.</small></span></label>
+          <label id="optCompte"><input type="radio" name="paiement" value="compte"><span><b id="compteTitre">Réglé par nous</b><small>Le client ne paie rien au chauffeur. Nous réglons ELEV8 sur relevé mensuel.</small></span></label>
         </div>
-        <label class="ch-field ch-field--court" id="blocChambre" hidden><span>N° de chambre *</span><input id="chambre" maxlength="20" autocomplete="off"></label>
+        <label class="ch-field" id="blocRef" hidden><span id="refLib">Référence (facultatif)</span><input id="reference" maxlength="40" autocomplete="off"></label>
         <button type="submit" class="ch-btn ch-btn--or ch-btn--grand" id="btnValider">Confirmer la réservation</button>
         <p class="ch-msg" id="valMsg" role="alert"></p>
       </div>
@@ -134,6 +146,6 @@
 <script src="/config.js?v=20261208b"></script>
 <script src="/assets/js/qrcode.min.js?v=1.4.4"></script>
 <script src="/assets/js/adresses.js"></script>
-<script src="/assets/js/hotel.js?v=20261223b"></script>
+<script src="/assets/js/espace-pro.js?v=20261223c"></script>
 </body>
 </html>

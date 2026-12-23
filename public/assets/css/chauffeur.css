@@ -106,8 +106,8 @@ button, input, select { font: inherit; color: inherit; }
 .ac__credit { padding: .45rem .95rem; text-align: right; font-size: .6rem; letter-spacing: .14em; color: rgba(143, 136, 125, .75); }
 
 /* Compteur ELEV8 */
-.ch-tabs { grid-template-columns: repeat(4, 1fr); }
-.ch-tab { letter-spacing: .12em; padding: 0 .15rem; }
+.ch-tabs { display: flex; }
+.ch-tab { flex: 1 1 auto; min-width: 0; white-space: nowrap; font-size: .64rem; letter-spacing: .1em; padding: 0 .25rem; min-height: 2.8rem; }
 .cpt-tarifs { display: grid; grid-template-columns: 1fr auto; gap: .35rem 1rem; font-size: .95rem; }
 .cpt-tarifs span:nth-child(even) { color: var(--champagne-clair); text-align: right; font-weight: 400; }
 @media (min-width: 700px) { .ch { max-width: 44rem; } }
@@ -264,3 +264,10 @@ button, input, select { font: inherit; color: inherit; }
 .ch-mois { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
 .ch-mois .ch-btn { min-height: 2.6rem; flex: 0 0 3rem; padding: 0; }
 .ch-item__prix--nom { font-size: 1.1rem; }
+.ch-field > .ch-lienbase { font-size: inherit; letter-spacing: 0; text-transform: none; color: inherit; }
+.ch-lienbase { display: flex; align-items: stretch; border: 1px solid var(--filet-fort); background: var(--noir-3, #1d1b18); min-width: 0; }
+.ch-lienbase > span { display: flex; align-items: center; padding: 0 0 0 .7rem; font-size: .78rem; color: var(--gris); white-space: nowrap; letter-spacing: 0; text-transform: none; }
+.ch-field .ch-lienbase input { border: 0; min-width: 0; flex: 1; padding-left: .15rem; background: transparent; }
+.ch-code { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.ch-code b { font: 400 1.9rem var(--f-display); letter-spacing: .25em; color: var(--champagne-clair); }
+@media (max-width: 360px) { .ch-tab { font-size: .56rem; letter-spacing: .03em; padding: 0 .12rem; } }

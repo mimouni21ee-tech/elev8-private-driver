@@ -21,3 +21,9 @@
   to = "/404.html"
   status = 404
   force = true
+
+# Espaces de réservation des partenaires (hôtels, domaines…) : /partenaires/<nom-du-lien> → même page
+[[redirects]]
+  from = "/partenaires/*"
+  to = "/partenaires/index.html"
+  status = 200

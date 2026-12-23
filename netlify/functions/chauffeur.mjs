@@ -9,7 +9,7 @@
 
    Actions : connexion · verifier · position · estimer · creer · etat · encaisser · terminer · annuler · jour
              confier · retirer (course confiée à un chauffeur partenaire, lib/partenaires.mjs)
-             hotels · hotel-enregistrer · hotel-lien · hotel-releve · hotel-regle (hôtels partenaires, lib/hotels.mjs)
+             pros · pro-enregistrer · pro-code · pro-releve · pro-regle (partenaires : hôtels, domaines…, lib/espace-pro.mjs)
              compteur-depart · compteur-arrivee · compteur-annuler · compteur-etat (Compteur ELEV8, lib/compteur.mjs)
    La logique (réservation, paiement, encaissement hors Stripe) est dans netlify/lib/sur-place.mjs.
    ========================================================================== */
@@ -19,7 +19,7 @@ import { stripeActif } from "../lib/stripe.mjs";
 import { TARIFS, demarrer, arreter, abandonner, enCours } from "../lib/compteur.mjs";
 import { confier, retirer } from "../lib/partenaires.mjs";
 import { confierOnyva, republier, actif as onyvaActif } from "../lib/onyva.mjs";
-import { listerHotels, enregistrerHotel, nouveauLien, releveAdmin, marquerRegle } from "../lib/hotels.mjs";
+import { listerPros, enregistrerPro, changerCode, releveAdmin, marquerRegle, TYPES as TYPES_PRO } from "../lib/espace-pro.mjs";
 import { lireCourse, prixGrille, MESSAGES_ESTIMATION, adresseDePosition, creerCourse, marquerPaye, terminer, annuler, lire, listerJour, listerHistorique, MOYENS } from "../lib/sur-place.mjs";
 
 export const config = { path: "/chauffeur-api", rateLimit: { windowLimit: 90, windowSize: 60, aggregateBy: ["ip", "domain"] } };
@@ -170,21 +170,21 @@ export default async (req, context) => {
       }
       case "jour":
         return ok({ courses: await listerJour({ now }) });
-      case "hotels":
-        return ok({ hotels: await listerHotels() });
-      case "hotel-enregistrer": {
-        const r = await enregistrerHotel(b, { origine: url.origin, now });
+      case "pros":
+        return ok({ partenaires: await listerPros(), types: TYPES_PRO, base: url.origin + "/partenaires/" });
+      case "pro-enregistrer": {
+        const r = await enregistrerPro(b, { origine: url.origin, now });
         return r.erreur ? ko(r) : ok(r);
       }
-      case "hotel-lien": {
-        const r = await nouveauLien({ id: b.id, origine: url.origin, now });
+      case "pro-code": {
+        const r = await changerCode({ id: b.id, origine: url.origin, now });
         return r.erreur ? ko(r) : ok(r);
       }
-      case "hotel-releve": {
+      case "pro-releve": {
         const r = await releveAdmin({ id: b.id, mois: b.mois, now });
         return r.erreur ? ko(r) : ok(r);
       }
-      case "hotel-regle": {
+      case "pro-regle": {
         const r = await marquerRegle({ id: b.id, mois: b.mois, now });
         return r.erreur ? ko(r) : ok(r);
       }

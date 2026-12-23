@@ -17,7 +17,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,400;6..96,500&family=Jost:wght@300;400;500&family=Inter:wght@200;300;400;500&display=swap">
-<link rel="stylesheet" href="/assets/css/chauffeur.css?v=20261223b">
+<link rel="stylesheet" href="/assets/css/chauffeur.css?v=20261223c">
 </head>
 <body>
 <!-- Espace chauffeur ELEV8 (non référencé) : courses saisies sur place, prix de la grille,
@@ -41,10 +41,10 @@
   </section>
 
   <nav class="ch-tabs" id="onglets" hidden>
-    <button type="button" class="ch-tab is-on" data-vue="vueSaisie">Nouvelle course</button>
+    <button type="button" class="ch-tab is-on" data-vue="vueSaisie">Nouvelle</button>
     <button type="button" class="ch-tab" data-vue="vueCompteur">Compteur</button>
     <button type="button" class="ch-tab" data-vue="vueJour">Mes courses</button>
-    <button type="button" class="ch-tab" data-vue="vueHotels">Hôtels</button>
+    <button type="button" class="ch-tab" data-vue="vueHotels">Partenaires</button>
   </nav>
 
   <!-- 1. Saisie -->
@@ -334,37 +334,41 @@
   </section>
 
   <!-- 3. Courses du jour -->
-  <!-- Hôtels partenaires : l'accueil réserve depuis son lien privé /hotel/#… -->
+  <!-- Partenaires (hôtels, domaines, entreprises…) : l'accueil réserve depuis /partenaires/<nom> avec un code d'accès -->
   <section id="vueHotels" hidden>
     <div class="ch-stack" id="hListe"></div>
-    <button type="button" class="ch-btn ch-btn--or" id="hAjouter">Ajouter un hôtel partenaire</button>
+    <button type="button" class="ch-btn ch-btn--or" id="hAjouter">Ajouter un partenaire</button>
     <div class="ch-card ch-stack" id="hForm" hidden>
-      <p class="ch-lab" id="hFormTitre">Nouvel hôtel</p>
-      <label class="ch-field"><span>Nom de l'hôtel</span><input id="hNom" maxlength="80" placeholder="ex. Grand Hôtel La Cloche"></label>
-      <label class="ch-field"><span>Adresse (départ proposé à l'accueil)</span><input id="hAdresse" maxlength="200" placeholder="ex. Grand Hôtel La Cloche, 14 Place Darcy, 21000 Dijon"></label>
-      <label class="ch-field ch-field--court"><span>Commission de l'hôtel (%)</span><input id="hCom" inputmode="decimal" placeholder="10"></label>
-      <div class="ch-field"><span>Paiements proposés à l'accueil</span>
+      <p class="ch-lab" id="hFormTitre">Nouveau partenaire</p>
+      <label class="ch-field"><span>Type</span><select id="hType"><option value="">Choisir…</option></select></label>
+      <label class="ch-field"><span>Nom</span><input id="hNom" maxlength="80" placeholder="ex. Grand Hôtel La Cloche"></label>
+      <label class="ch-field"><span>Lien de l'espace</span>
+        <span class="ch-lienbase"><span id="hBase">elev8privatedriver.com/partenaires/</span><input id="hLienNom" maxlength="50" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="hotel-la-cloche"></span></label>
+      <label class="ch-field"><span>Adresse (départ proposé)</span><input id="hAdresse" maxlength="200" placeholder="ex. Grand Hôtel La Cloche, 14 Place Darcy, 21000 Dijon"></label>
+      <label class="ch-field ch-field--court"><span>Commission du partenaire (%)</span><input id="hCom" inputmode="decimal" placeholder="10"></label>
+      <div class="ch-field"><span>Paiements proposés</span>
         <label class="ch-coche"><input type="checkbox" id="hSms" checked> Le client paie par SMS (acompte puis solde à bord)</label>
-        <label class="ch-coche"><input type="checkbox" id="hChambre" checked> Sur la note de la chambre (relevé mensuel)</label>
+        <label class="ch-coche"><input type="checkbox" id="hCompte" checked> <span id="hCompteTxt">Réglé par le partenaire (relevé mensuel)</span></label>
       </div>
       <label class="ch-coche"><input type="checkbox" id="hOnyva" checked> Envoyer automatiquement les courses sur ONYVA</label>
-      <label class="ch-coche" id="hActifBloc" hidden><input type="checkbox" id="hActif" checked> Accès de l'hôtel actif</label>
+      <label class="ch-coche" id="hActifBloc" hidden><input type="checkbox" id="hActif" checked> Accès du partenaire actif</label>
       <button type="button" class="ch-btn ch-btn--or" id="hEnregistrer">Enregistrer</button>
       <div class="ch-row ch-row--2" id="hActions" hidden>
         <button type="button" class="ch-btn" id="hReleveBtn">Relevé du mois</button>
-        <button type="button" class="ch-btn" id="hNouveauLien">Nouveau lien</button>
+        <button type="button" class="ch-btn" id="hNouveauCode">Nouveau code</button>
       </div>
       <button type="button" class="ch-btn ch-btn--lien" id="hFermer">Fermer</button>
       <p class="ch-msg" id="hMsg" role="alert"></p>
     </div>
     <div class="ch-card ch-stack" id="hLien" hidden>
-      <p class="ch-lab">Lien privé de l'accueil</p>
+      <p class="ch-lab" id="hLienTitre">Accès du partenaire</p>
       <p class="ch-lien" id="hLienTxt"></p>
+      <div class="ch-code" id="hCodeBloc"><span class="ch-lab">Code d'accès</span><b id="hCodeTxt"></b></div>
       <div class="ch-row ch-row--2">
         <button type="button" class="ch-btn" id="hCopier">Copier</button>
         <a class="ch-btn" id="hMail" href="#">Envoyer par e-mail</a>
       </div>
-      <p class="ch-muted ch-petit">Affiché une seule fois : l'accueil l'enregistre en favori sur son ordinateur ou sa tablette. S'il est perdu, créez un nouveau lien (l'ancien ne marche plus).</p>
+      <p class="ch-muted ch-petit" id="hLienAide">Le code n'est affiché qu'une fois : l'accueil le saisit une seule fois sur son ordinateur ou sa tablette. S'il est perdu, créez un nouveau code (tous leurs appareils devront le saisir à nouveau).</p>
     </div>
     <div class="ch-card ch-stack" id="hReleve" hidden></div>
   </section>
@@ -378,6 +382,6 @@
 <script src="/config.js?v=20261208b"></script>
 <script src="/assets/js/qrcode.min.js?v=1.4.4"></script>
 <script src="/assets/js/adresses.js"></script>
-<script src="/assets/js/chauffeur.js?v=20261223a"></script>
+<script src="/assets/js/chauffeur.js?v=20261223c"></script>
 </body>
 </html>

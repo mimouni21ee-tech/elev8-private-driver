@@ -1,5 +1,5 @@
-/* Tests automatisés : hôtels partenaires (gestion dans /chauffeur, espace de réservation /hotel, relevé).
-   Lancement : node tests/hotels.test.mjs
+/* Tests automatisés : partenaires (hôtels, domaines…) : gestion dans /chauffeur, espace /partenaires/<nom>, code d'accès, relevé.
+   Lancement : node tests/espace-pro.test.mjs
    Aucun service extérieur : Stripe, l'itinéraire, le stockage et les e-mails sont simulés.
    Les signatures des webhooks sont calculées exactement comme Stripe (HMAC-SHA256). */
 import assert from "node:assert/strict";
@@ -164,143 +164,174 @@ const nouvelle = async (extra) => { const r = await ch(course({ montant: 100, mo
 
 /* ====================================================================== */
 
-const HO = await import("../netlify/lib/hotels.mjs");
-const { default: hotelApi, deps: hoDeps } = await import("../netlify/functions/hotel.mjs");
-hoDeps.now = horloge;
-async function ho(t, body) {
-  const r = await hotelApi(new Request(ORIGINE + "/hotel-api", { method: "POST", headers: { "content-type": "application/json", origin: ORIGINE }, body: JSON.stringify({ t, ...body }) }), { ip: "7.7.7." + (++ipN % 250) });
+const EP = await import("../netlify/lib/espace-pro.mjs");
+const { default: proApi, deps: epDeps } = await import("../netlify/functions/espace-pro.mjs");
+epDeps.now = horloge;
+const sessions = {};
+async function pro(lien, body, ip) {
+  const r = await proApi(new Request(ORIGINE + "/espace-pro-api", { method: "POST", headers: { "content-type": "application/json", origin: ORIGINE }, body: JSON.stringify({ lien, session: sessions[lien], ...body }) }), { ip: ip || "7.7.7." + (++ipN % 250) });
   return { status: r.status, j: await r.json() };
 }
-const ON_REP = {};   // réponses particulières du faux ONYVA (sms-acompte)
+const ON_REP = {};
 const fetchOn = ON.deps.fetch;
 ON.deps.fetch = async (url, init) => { const action = url.split("/api/ext/v1/")[1]; if (action === "sms-acompte") { const b = JSON.parse(init.body); appels.push({ action, b }); return ON_REP.sms || { ok: true, status: 200, json: async () => ({ ok: true, sms: "envoi" }) }; } return fetchOn(url, init); };
 const resa = (extra = {}) => ({ action: "creer", depart: "Grand Hôtel La Cloche, 14 Place Darcy, 21000 Dijon", destination: "BMW Hénin, 21000 Dijon", passagers: 2, bagages: 2,
-  client: { prenom: "Anna", nom: "Hotelière", telephone: "06 11 22 33 44" }, paiement: "sms", ...extra });
+  client: { prenom: "Anna", nom: "Cliente", telephone: "06 11 22 33 44" }, paiement: "sms", ...extra });
+const L = "hotel-la-cloche";
 
-let H, TOK, TOK2;
-await t("ELEV8 crée un hôtel : lien privé /hotel/#…, champs contrôlés", async () => {
-  let r = await ch({ action: "hotel-enregistrer", nom: "X", adresse: "", commissionPct: 50, paiements: [] });
-  assert.equal(r.status, 422); assert.deepEqual(r.j.champs.sort(), ["adresse", "commission", "nom", "paiements"].sort());
-  r = await ch({ action: "hotel-enregistrer", nom: "Grand Hôtel La Cloche", adresse: "Grand Hôtel La Cloche, 14 Place Darcy, 21000 Dijon", commissionPct: 10, paiements: ["sms", "chambre"] });
-  assert.equal(r.status, 200, JSON.stringify(r.j)); H = r.j.hotel;
-  assert.match(H.lien, /^https:\/\/elev8privatedriver\.com\/hotel\/#[A-Za-z0-9_-]{32}$/); TOK = jetonDe(H.lien);
-  assert.ok(H.onyvaAuto && H.actif);
-  const brut = JSON.stringify([...PAI.magasin().m.values()]); assert.ok(!brut.includes(TOK), "le jeton n'est jamais stocké en clair");
-  r = await ch({ action: "hotels" }); assert.equal(r.j.hotels.length, 1); assert.ok(!("lien" in r.j.hotels[0]) && !("jetonHash" in r.j.hotels[0]));
+let H, CODE, D, CODE_D;
+await t("Nom de lien : « Château du Clos de Vougeot » → chateau-du-clos-de-vougeot", async () => {
+  assert.equal(EP.nomDeLien("Château du Clos de Vougeot"), "chateau-du-clos-de-vougeot");
+  assert.equal(EP.nomDeLien("Grand Hôtel La Cloche"), "grand-hotel-la-cloche");
+  assert.equal(EP.nomDeLien("  L’Ami Louis & Co !"), "lami-louis-co");
 });
-await t("L'accueil ouvre son lien : nom et adresse de l'hôtel ; un faux lien est refusé", async () => {
-  let r = await ho(TOK, { action: "etat" }); assert.equal(r.status, 200); assert.equal(r.j.hotel.nom, "Grand Hôtel La Cloche"); assert.deepEqual(r.j.hotel.paiements, ["sms", "chambre"]);
-  r = await ho("a".repeat(32), { action: "etat" }); assert.equal(r.status, 404);
-  r = await ho("court", { action: "etat" }); assert.equal(r.status, 404);
+await t("ELEV8 crée un partenaire (hôtel) : lien lisible /partenaires/hotel-la-cloche + code à 6 chiffres", async () => {
+  let r = await ch({ action: "pro-enregistrer", type: "", nom: "X", adresse: "", commissionPct: 50, paiements: [] });
+  assert.equal(r.status, 422); assert.deepEqual(r.j.champs.sort(), ["adresse", "commission", "lien", "nom", "paiements", "type"].sort());
+  r = await ch({ action: "pro-enregistrer", type: "hotel", nom: "Grand Hôtel La Cloche", lien: "Hôtel La Cloche", adresse: "Grand Hôtel La Cloche, 14 Place Darcy, 21000 Dijon", commissionPct: 10, paiements: ["sms", "compte"] });
+  assert.equal(r.status, 200, JSON.stringify(r.j)); H = r.j.partenaire; CODE = H.code;
+  assert.equal(H.adresseLien, "https://elev8privatedriver.com/partenaires/hotel-la-cloche"); assert.match(CODE, /^\d{6}$/); assert.equal(H.typeLibelle, "Hôtel");
+  const brut = JSON.stringify([...PAI.magasin().m.values()]); assert.ok(!brut.includes('"' + CODE + '"'), "le code n'est jamais stocké en clair");
+  r = await ch({ action: "pros" }); assert.equal(r.j.partenaires.length, 1); assert.ok(!("code" in r.j.partenaires[0]) && !("codeHash" in r.j.partenaires[0]));
+  r = await ch({ action: "pro-enregistrer", type: "domaine", nom: "Autre", lien: "hotel-la-cloche", adresse: "1 rue X, 21000 Dijon", commissionPct: 5, paiements: ["sms"] });
+  assert.equal(r.status, 409, "nom de lien déjà pris");
 });
-await t("Prix : grille du site, Van dès 5 passagers ; l'hôtel ne peut pas imposer de prix", async () => {
-  let r = await ho(TOK, { action: "estimer", depart: resa().depart, destination: resa().destination, passagers: 2 });
+await t("Domaine viticole : lien automatique depuis le nom, paiement « Réglé par … »", async () => {
+  const r = await ch({ action: "pro-enregistrer", type: "domaine", nom: "Château du Clos de Vougeot", adresse: "Rue de la Montagne, 21640 Vougeot", commissionPct: 8, paiements: ["sms", "compte"], onyvaAuto: false });
+  assert.equal(r.status, 200, JSON.stringify(r.j)); D = r.j.partenaire; CODE_D = D.code;
+  assert.equal(D.lien, "chateau-du-clos-de-vougeot");
+});
+await t("Page du partenaire : nom affiché ; sans code, rien n'est accessible ; mauvais code refusé ; bon code → session", async () => {
+  let r = await pro(L, { action: "presentation" }); assert.equal(r.status, 200); assert.equal(r.j.partenaire.nom, "Grand Hôtel La Cloche"); assert.ok(!("adresse" in r.j.partenaire));
+  assert.equal((await pro("inconnu", { action: "presentation" })).status, 404);
+  assert.equal((await pro(L, { action: "liste" })).status, 401);
+  assert.equal((await pro(L, { action: "connexion", code: "000000" === CODE ? "111111" : "000000" })).status, 401);
+  r = await pro(L, { action: "connexion", code: CODE }); assert.equal(r.status, 200); sessions[L] = r.j.session;
+  assert.equal(r.j.partenaire.libelleCompte, "Sur la note de la chambre");
+  r = await pro(L, { action: "etat" }); assert.equal(r.status, 200); assert.match(r.j.partenaire.adresse, /Place Darcy/);
+  const rd = await pro(D.lien, { action: "connexion", code: CODE_D }); sessions[D.lien] = rd.j.session; assert.equal(rd.j.partenaire.libelleCompte, "Réglé par Château du Clos de Vougeot");
+});
+await t("La session d'un partenaire n'ouvre pas l'espace d'un autre", async () => {
+  const r = await proApi(new Request(ORIGINE + "/espace-pro-api", { method: "POST", headers: { "content-type": "application/json", origin: ORIGINE }, body: JSON.stringify({ lien: D.lien, session: sessions[L], action: "liste" }) }), { ip: "3.3.3.3" });
+  assert.equal(r.status, 401);
+});
+await t("10 codes erronés : accès bloqué 15 min pour ce partenaire (même avec le bon code)", async () => {
+  for (let i = 0; i < 10; i++) await pro(D.lien, { action: "connexion", code: "12345" + (i % 10) === CODE_D ? "999999" : "12345" + (i % 10) }, "2.2.2." + i);
+  let r = await pro(D.lien, { action: "connexion", code: CODE_D }, "2.2.3.1"); assert.equal(r.status, 429);
+  NOW += 16 * 60_000;
+  r = await pro(D.lien, { action: "connexion", code: CODE_D }, "2.2.3.2"); assert.equal(r.status, 200);
+});
+await t("Prix : grille du site, Van dès 5 passagers ; le partenaire ne peut pas imposer de prix", async () => {
+  let r = await pro(L, { action: "estimer", depart: resa().depart, destination: resa().destination, passagers: 2 });
   assert.equal(r.status, 200, JSON.stringify(r.j)); const prix = r.j.estimation.montant; assert.ok(prix > 10); assert.match(r.j.estimation.vehicule, /Confort/);
-  r = await ho(TOK, { action: "estimer", depart: resa().depart, destination: resa().destination, passagers: 5 }); assert.match(r.j.estimation.vehicule, /Van/);
-  r = await ho(TOK, resa({ quand: "plus_tard", date: jourPlus(2), heure: "10:00", montant: 1 }));
+  r = await pro(L, { action: "estimer", depart: resa().depart, destination: resa().destination, passagers: 5 }); assert.match(r.j.estimation.vehicule, /Van/);
+  r = await pro(L, resa({ quand: "plus_tard", date: jourPlus(2), heure: "10:00", montant: 1 }));
   assert.equal(r.status, 200, JSON.stringify(r.j)); assert.equal(r.j.course.prix, prix, "prix de la grille, pas celui envoyé");
 });
 let R1;
-await t("Course programmée, paiement par SMS : envoyée sur ONYVA (carte, acompte 30 %), pas de SMS immédiat, ELEV8 prévenu", async () => {
+await t("Course programmée payée par SMS : envoyée sur ONYVA (carte, acompte 30 %), pas de SMS immédiat, ELEV8 prévenu", async () => {
   appels.length = 0; envoyes.length = 0;
-  const r = await ho(TOK, resa({ quand: "plus_tard", date: jourPlus(3), heure: "14:30", infos: "Vol AF1234" }));
+  const r = await pro(L, resa({ quand: "plus_tard", date: jourPlus(3), heure: "14:30", infos: "Vol AF1234" }));
   assert.equal(r.status, 200, JSON.stringify(r.j)); R1 = r.j.course;
-  const pub = appels.find((a) => a.action === "publier"); assert.ok(pub, "publiée sur ONYVA");
-  assert.equal(pub.b.paiement, "carte"); assert.equal(pub.b.bagages, 2); assert.match(pub.b.infos, /Client de l'hôtel Grand Hôtel La Cloche/); assert.match(pub.b.infos, /Vol AF1234/);
-  assert.ok(!appels.some((a) => a.action === "sms-acompte"), "programmée : l'acompte part à l'acceptation du chauffeur");
+  const pub = appels.find((a) => a.action === "publier"); assert.ok(pub);
+  assert.equal(pub.b.paiement, "carte"); assert.equal(pub.b.bagages, 2); assert.match(pub.b.infos, /Client de Grand Hôtel La Cloche/); assert.match(pub.b.infos, /Vol AF1234/);
+  assert.ok(!appels.some((a) => a.action === "sms-acompte"));
   assert.equal(R1.etat, "Recherche du chauffeur"); assert.equal(R1.acompte.montant, Math.round(R1.prix * 30) / 100);
   assert.ok(envoyes.some((m) => /Nouvelle course de Grand Hôtel La Cloche/.test(m.subject)));
-  const p = await dossier(R1.ref); assert.equal(p.surPlace.hotel.id, H.id); assert.equal(p.surPlace.apporteur, "Grand Hôtel La Cloche");
+  const p = await dossier(R1.ref); assert.equal(p.surPlace.pro.id, H.id); assert.equal(p.surPlace.apporteur, "Grand Hôtel La Cloche");
 });
 let R2;
-await t("Course immédiate, paiement par SMS : lien d'acompte envoyé au client par SMS (via ONYVA), QR code disponible à l'accueil", async () => {
+await t("Course immédiate payée par SMS : lien d'acompte envoyé par SMS (via ONYVA), QR code disponible", async () => {
   appels.length = 0;
-  const r = await ho(TOK, resa({ quand: "maintenant" }));
+  const r = await pro(L, resa({ quand: "maintenant" }));
   assert.equal(r.status, 200, JSON.stringify(r.j)); R2 = r.j.course;
-  const sms = appels.find((a) => a.action === "sms-acompte"); assert.ok(sms, "SMS demandé à ONYVA");
+  const sms = appels.find((a) => a.action === "sms-acompte"); assert.ok(sms);
   assert.equal(sms.b.tel, "+33611223344"); assert.match(sms.b.lien, /^https:\/\/elev8privatedriver\.com\/payer\/[A-Za-z0-9_-]{24}$/); assert.equal(sms.b.montant, R2.acompte.montant);
-  assert.ok(!appels.some((a) => a.action === "publier"), "publiée seulement après l'acompte");
-  assert.equal(r.j.sms, "envoye"); assert.equal(R2.etat, "En attente de l'acompte du client"); assert.match(R2.acompte.lien, /^\/payer\//); assert.equal(R2.acompte.sms, "envoye");
-  // le client paie l'acompte : la course est publiée
+  assert.ok(!appels.some((a) => a.action === "publier"));
+  assert.equal(r.j.sms, "envoye"); assert.equal(R2.etat, "En attente de l'acompte du client"); assert.match(R2.acompte.lien, /^\/payer\//);
   appels.length = 0; await payerLien(R2.acompte.lien);
   assert.ok(appels.some((a) => a.action === "publier"));
-  const l = await ho(TOK, { action: "liste" }); const v = l.j.avenir.find((c) => c.ref === R2.ref);
-  assert.equal(v.etat, "Recherche du chauffeur"); assert.ok(v.acompte.paye); assert.equal(v.annulable, false);
+  const l = await pro(L, { action: "liste" }); const v = l.j.avenir.find((c) => c.ref === R2.ref);
+  assert.equal(v.etat, "Recherche du chauffeur"); assert.ok(v.acompte.paye); assert.equal(v.annulable, false); assert.equal(v.acompte.lien, "");
 });
-await t("SMS impossible (numéro étranger) : la course est créée, l'accueil garde le QR code, ELEV8 est prévenu", async () => {
+await t("SMS impossible (numéro étranger) : course créée, QR code gardé, ELEV8 prévenu", async () => {
   ON_REP.sms = { ok: false, status: 422, json: async () => ({ error: "Numéro étranger : pas de SMS, montrez le QR code au client." }) }; envoyes.length = 0;
-  const r = await ho(TOK, resa({ quand: "maintenant", client: { prenom: "John", nom: "Smith", telephone: "+44 7700 900123" } }));
+  const r = await pro(L, resa({ quand: "maintenant", client: { prenom: "John", nom: "Smith", telephone: "+44 7700 900123" } }));
   delete ON_REP.sms;
   assert.equal(r.status, 200, JSON.stringify(r.j)); assert.match(r.j.sms, /étranger/); assert.match(r.j.course.acompte.lien, /^\/payer\//);
   assert.ok(envoyes.some((m) => /SMS d'acompte non envoyé/.test(m.text)));
 });
 let R3;
-await t("Sur la note de la chambre : n° de chambre obligatoire, envoyée sur ONYVA en mode « compte », aucun acompte", async () => {
-  let r = await ho(TOK, resa({ paiement: "chambre", quand: "plus_tard", date: jourPlus(1), heure: "09:00" }));
+await t("Hôtel, sur la note de la chambre : n° de chambre obligatoire, ONYVA en mode « compte », aucun acompte", async () => {
+  let r = await pro(L, resa({ paiement: "compte", quand: "plus_tard", date: jourPlus(1), heure: "09:00" }));
   assert.equal(r.status, 422); assert.deepEqual(r.j.champs, ["chambre"]);
   appels.length = 0;
-  r = await ho(TOK, resa({ paiement: "chambre", chambre: "214", quand: "plus_tard", date: jourPlus(1), heure: "09:00" }));
+  r = await pro(L, resa({ paiement: "compte", reference: "214", quand: "plus_tard", date: jourPlus(1), heure: "09:00" }));
   assert.equal(r.status, 200, JSON.stringify(r.j)); R3 = r.j.course;
   const pub = appels.find((a) => a.action === "publier"); assert.equal(pub.b.paiement, "compte"); assert.equal(pub.b.acompte, 0);
-  assert.equal(R3.acompte, null); assert.equal(R3.chambre, "214");
-  const p = await dossier(R3.ref); assert.equal(p.onyva.mode, "compte"); assert.equal(p.onyva.acompteCents, 0);
+  assert.equal(R3.acompte, null); assert.equal(R3.reference, "214");
+  assert.equal((await dossier(R3.ref)).onyva.mode, "compte");
 });
-await t("Chauffeur trouvé (mode compte) : pas de lien partenaire, ELEV8 prévenu, l'accueil voit le chauffeur", async () => {
+await t("Domaine, « Réglé par le domaine » : référence facultative ; ONYVA coupé → arrive seulement chez ELEV8", async () => {
+  appels.length = 0;
+  const r = await pro(D.lien, resa({ paiement: "compte", quand: "plus_tard", date: jourPlus(1), heure: "18:00", depart: "Rue de la Montagne, 21640 Vougeot" }));
+  assert.equal(r.status, 200, JSON.stringify(r.j)); assert.equal(appels.length, 0); assert.equal(r.j.course.etat, "Transmise à ELEV8");
+  const j = await ch({ action: "jour" }); const c = j.j.courses.find((x) => x.ref === r.j.course.ref);
+  assert.ok(c && c.pro && c.pro.nom === "Château du Clos de Vougeot" && c.pro.type === "domaine");
+});
+await t("Chauffeur trouvé (mode compte) : pas de lien partenaire, ELEV8 prévenu, le partenaire voit le chauffeur", async () => {
   envoyes.length = 0;
   const p = await dossier(R3.ref);
   const r = await evt({ evenement: "acceptee", ref: R3.ref, onyva: { id: p.onyva.id, ref: p.onyva.refOnyva }, chauffeur: chauffeurOnyva, le: NOW });
   assert.equal(r.status, 200); assert.ok(!r.j.lienEncaissement && !r.j.lienAcompte);
   assert.ok(!(await dossier(R3.ref)).partenaire);
-  assert.ok(envoyes.some((m) => /note de la chambre/.test(m.text)));
-  const l = await ho(TOK, { action: "liste" }); const v = l.j.avenir.find((c) => c.ref === R3.ref);
+  assert.ok(envoyes.some((m) => /Course réglée par Grand Hôtel La Cloche/.test(m.text)));
+  const l = await pro(L, { action: "liste" }); const v = l.j.avenir.find((c) => c.ref === R3.ref);
   assert.equal(v.etat, "Chauffeur confirmé"); assert.match(v.detail, /Karim · Tesla Model Y noire · AB-123-CD/);
 });
-await t("Paiement non autorisé pour cet hôtel : refusé", async () => {
-  const r2 = await ch({ action: "hotel-enregistrer", nom: "Hôtel Test SMS", adresse: "1 rue de la Liberté, 21000 Dijon", commissionPct: 5, paiements: ["sms"], onyvaAuto: false });
-  TOK2 = jetonDe(r2.j.hotel.lien);
-  const r = await ho(TOK2, resa({ paiement: "chambre", chambre: "1", quand: "plus_tard", date: jourPlus(1), heure: "11:00" }));
+await t("Paiement non autorisé pour un partenaire : refusé", async () => {
+  const r2 = await ch({ action: "pro-enregistrer", type: "entreprise", nom: "Entreprise Test", adresse: "1 rue de la Liberté, 21000 Dijon", commissionPct: 5, paiements: ["sms"] });
+  const rs = await pro("entreprise-test", { action: "connexion", code: r2.j.partenaire.code }); sessions["entreprise-test"] = rs.j.session;
+  const r = await pro("entreprise-test", resa({ paiement: "compte", quand: "plus_tard", date: jourPlus(1), heure: "11:00" }));
   assert.equal(r.status, 422); assert.deepEqual(r.j.champs, ["paiement"]);
 });
-await t("Envoi ONYVA coupé pour un hôtel : la course arrive seulement dans « Mes courses » d'ELEV8", async () => {
-  appels.length = 0;
-  const r = await ho(TOK2, resa({ quand: "plus_tard", date: jourPlus(1), heure: "11:00" }));
-  assert.equal(r.status, 200, JSON.stringify(r.j)); assert.equal(appels.length, 0); assert.equal(r.j.course.etat, "Transmise à ELEV8");
-  const j = await ch({ action: "jour" }); const c = j.j.courses.find((x) => x.ref === r.j.course.ref);
-  assert.ok(c && c.hotel && c.hotel.nom === "Hôtel Test SMS");
+await t("Un partenaire ne voit et n'annule que ses propres courses", async () => {
+  const l2 = await pro(D.lien, { action: "liste" }); assert.ok(!l2.j.avenir.some((c) => c.ref === R1.ref));
+  assert.equal((await pro(D.lien, { action: "annuler", ref: R1.ref })).status, 404);
 });
-await t("Un hôtel ne voit et n'annule que ses propres courses", async () => {
-  const l2 = await ho(TOK2, { action: "liste" }); assert.ok(!l2.j.avenir.some((c) => c.ref === R1.ref));
-  const r = await ho(TOK2, { action: "annuler", ref: R1.ref }); assert.equal(r.status, 404);
-});
-await t("Annulation par l'accueil : acompte non payé → annulée (et sur ONYVA) ; acompte payé → refus, appeler ELEV8", async () => {
+await t("Annulation : acompte non payé → annulée (et sur ONYVA) ; acompte payé → refus, appeler ELEV8", async () => {
   appels.length = 0;
-  let r = await ho(TOK, { action: "annuler", ref: R1.ref }); assert.equal(r.status, 200, JSON.stringify(r.j)); assert.equal(r.j.course.etat, "Annulée");
+  let r = await pro(L, { action: "annuler", ref: R1.ref }); assert.equal(r.status, 200, JSON.stringify(r.j)); assert.equal(r.j.course.etat, "Annulée");
   assert.ok(appels.some((a) => a.action === "annuler"));
-  r = await ho(TOK, { action: "annuler", ref: R2.ref }); assert.equal(r.status, 409); assert.match(r.j.message, /appelez ELEV8/);
+  r = await pro(L, { action: "annuler", ref: R2.ref }); assert.equal(r.status, 409); assert.match(r.j.message, /appelez ELEV8/);
 });
-await t("Relevé du mois : courses sur la note, commission de l'hôtel ; ELEV8 marque le mois réglé", async () => {
+await t("Relevé du mois : courses réglées par le partenaire, commission ; ELEV8 marque le mois réglé", async () => {
   const p3 = await dossier(R3.ref);
-  NOW = Date.parse(p3.priseEnCharge) + 5 * 3600_000;   // la course sur la note est passée
+  NOW = Date.parse(p3.priseEnCharge) + 5 * 3600_000;
   const mois = new Date(p3.priseEnCharge).toLocaleDateString("fr-CA", { timeZone: "Europe/Paris" }).slice(0, 7);
-  let r = await ho(TOK, { action: "releve", mois });
+  let r = await pro(L, { action: "releve", mois });
   assert.equal(r.status, 200); const R = r.j.releve;
   const l3 = R.lignes.find((l) => l.ref === R3.ref); assert.ok(l3 && l3.effectuee && !l3.regle);
-  assert.ok(!R.lignes.some((l) => l.ref === R1.ref), "les annulées ne figurent pas");
-  assert.equal(R.totalChambre, l3.prix); assert.equal(l3.commission, Math.round(l3.prix * 10) / 100);
-  assert.ok(R.commission >= l3.commission);
-  r = await ch({ action: "hotel-regle", id: H.id, mois });
+  assert.ok(!R.lignes.some((l) => l.ref === R1.ref));
+  assert.equal(R.totalCompte, l3.prix); assert.equal(l3.commission, Math.round(l3.prix * 10) / 100); assert.equal(R.libelleCompte, "Sur la note de la chambre");
+  r = await ch({ action: "pro-regle", id: H.id, mois });
   assert.equal(r.status, 200, JSON.stringify(r.j)); assert.equal(r.j.regles, 1);
-  assert.equal(r.j.releve.resteChambre, 0); assert.ok(r.j.releve.lignes.find((l) => l.ref === R3.ref).regle);
-  assert.equal((await dossier(R3.ref)).horsStripe.moyen, "virement de l'hôtel partenaire");
+  assert.equal(r.j.releve.resteCompte, 0);
+  assert.equal((await dossier(R3.ref)).horsStripe.moyen, "virement du partenaire");
 });
-await t("ELEV8 remplace le lien (l'ancien ne marche plus) puis coupe l'accès", async () => {
-  let r = await ch({ action: "hotel-lien", id: H.id }); const nouveau = jetonDe(r.j.hotel.lien);
-  assert.equal((await ho(TOK, { action: "etat" })).status, 404); assert.equal((await ho(nouveau, { action: "etat" })).status, 200);
-  r = await ch({ action: "hotel-enregistrer", id: H.id, nom: H.nom, adresse: H.adresse, commissionPct: 12, paiements: ["sms", "chambre"], onyvaAuto: true, actif: false });
-  assert.equal(r.status, 200); assert.equal(r.j.hotel.commissionPct, 12);
-  assert.equal((await ho(nouveau, { action: "etat" })).status, 404);
+await t("Nouveau code : tous les appareils déconnectés ; changement du nom de lien ; accès coupé", async () => {
+  let r = await ch({ action: "pro-code", id: H.id }); const code2 = r.j.partenaire.code; assert.match(code2, /^\d{6}$/);
+  assert.equal((await pro(L, { action: "liste" })).status, 401, "ancienne session refusée");
+  r = await pro(L, { action: "connexion", code: code2 }); sessions[L] = r.j.session; assert.equal((await pro(L, { action: "liste" })).status, 200);
+  r = await ch({ action: "pro-enregistrer", id: H.id, type: "hotel", nom: H.nom, lien: "la-cloche", adresse: H.adresse, commissionPct: 12, paiements: ["sms", "compte"] });
+  assert.equal(r.status, 200); assert.ok(r.j.partenaire.lienChange); assert.equal(r.j.partenaire.adresseLien, "https://elev8privatedriver.com/partenaires/la-cloche");
+  assert.equal((await pro(L, { action: "presentation" })).status, 404, "l'ancien lien ne marche plus");
+  sessions["la-cloche"] = sessions[L];
+  assert.equal((await pro("la-cloche", { action: "liste" })).status, 200, "la session reste valable sur le nouveau lien");
+  r = await ch({ action: "pro-enregistrer", id: H.id, type: "hotel", nom: H.nom, lien: "la-cloche", adresse: H.adresse, commissionPct: 12, paiements: ["sms", "compte"], actif: false });
+  assert.equal((await pro("la-cloche", { action: "liste" })).status, 401); assert.equal((await pro("la-cloche", { action: "presentation" })).status, 404);
 });
-await t("Sans session ELEV8 : gestion des hôtels refusée", async () => {
-  const r = await ch({ action: "hotels" }, { session: "faux" }); assert.equal(r.status, 401);
+await t("Sans session ELEV8 : gestion des partenaires refusée", async () => {
+  assert.equal((await ch({ action: "pros" }, { session: "faux" })).status, 401);
 });
 console.log(`\n${ok} test(s) réussi(s)`);
