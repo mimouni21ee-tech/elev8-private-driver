@@ -1,0 +1,2 @@
+.lp-langs { display: flex; flex-wrap: wrap; gap: .4rem 1rem; justify-content: flex-end; }
+.lp-lang.is-on { color: var(--champagne-clair); }
