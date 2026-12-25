@@ -119,7 +119,13 @@
       return "<div><dt>" + esc(s.label) + "</dt><dd>" + esc(s.valeur) + "</dd></div>";
     }).join("");
     return '<article class="car reveal">' +
-      '<div class="car__media"><img src="' + esc(v.image) + '" alt="' + esc(v.imageAlt || v.nom) + '" loading="lazy" decoding="async">' +
+      (v.images && v.images.length > 1
+        ? '<div class="car__media car__media--gal"><div class="car__track">' + v.images.map(function (src, i) {
+            return '<img src="' + esc(src) + '" alt="' + esc((v.imageAlt || v.nom) + " — photo " + (i + 1)) + '" loading="lazy" decoding="async">';
+          }).join("") + '</div>' +
+          '<button type="button" class="car__nav car__nav--prev" aria-label="Photo précédente">‹</button><button type="button" class="car__nav car__nav--next" aria-label="Photo suivante">›</button>' +
+          '<span class="car__dots">' + v.images.map(function (s, i) { return '<i' + (i ? "" : ' class="is-on"') + "></i>"; }).join("") + "</span>"
+        : '<div class="car__media"><img src="' + esc(v.image) + '" alt="' + esc(v.imageAlt || v.nom) + '" loading="lazy" decoding="async">') +
       (C.flotte.afficherMentionPhotoProvisoire ? '<span class="car__tag">Photo provisoire</span>' : "") + "</div>" +
       "<div>" +
       (v.categorie ? '<p class="car__cat">' + esc(v.categorie) + "</p>" : "") +
@@ -130,6 +136,16 @@
       '<a class="btn btn--gold" href="/reservation?vehicule=' + encodeURIComponent(v.id) + '" data-resa data-pick="' + esc(v.id) + '"><span>Choisir ce véhicule</span></a>' +
       "</div></article>";
   }).join("");
+
+  /* Galerie photos des fiches véhicule : défilement au doigt, flèches, points */
+  Array.prototype.forEach.call(document.querySelectorAll(".car__media--gal"), function (g) {
+    var tr = g.querySelector(".car__track"), dots = g.querySelectorAll(".car__dots i");
+    function idx() { return Math.round(tr.scrollLeft / tr.clientWidth); }
+    function go(i) { var n = dots.length; tr.scrollTo({ left: ((i + n) % n) * tr.clientWidth, behavior: "smooth" }); }
+    g.querySelector(".car__nav--prev").addEventListener("click", function () { go(idx() - 1); });
+    g.querySelector(".car__nav--next").addEventListener("click", function () { go(idx() + 1); });
+    tr.addEventListener("scroll", function () { var k = idx(); Array.prototype.forEach.call(dots, function (d, j) { d.classList.toggle("is-on", j === k); }); }, { passive: true });
+  });
 
   /* ---------- Prestations ---------- */
   var ICONS = {

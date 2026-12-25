@@ -114,8 +114,9 @@ window.SITE_CONFIG = {
         caracteristiques: [
           { label: "Passagers", valeur: "Jusqu'à 4" }
         ],
-        image: "assets/img/tesla-model-y.jpg?v=3",
-        imageAlt: "Tesla Model Y noire"
+        image: "assets/img/tesla/la-cloche.jpg",
+        images: ["assets/img/tesla/la-cloche.jpg", "assets/img/tesla/banque-de-france.jpg", "assets/img/tesla/vieux-dijon.jpg", "assets/img/tesla/detail.jpg"],   // galerie de la fiche (vraies photos, plaques floutées)
+        imageAlt: "Tesla Model Y noire ELEV8, plaque floutée"
       },
       {
         id: "classe-v",
