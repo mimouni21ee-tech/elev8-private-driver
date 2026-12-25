@@ -1086,3 +1086,5 @@ html.has-intro.intro-skip:not(.is-bord) .route__stop { animation-delay: var(--d,
 .car__dots i { width: .45rem; height: .45rem; border-radius: 50%; background: rgba(245, 240, 230, .45); }
 .car__dots i.is-on { background: var(--champagne-clair); }
 @media (hover: none) { .car__nav { display: none; } }
+.car__media--gal { aspect-ratio: 4 / 3; }
+.resa-why__img { aspect-ratio: 4 / 3; }

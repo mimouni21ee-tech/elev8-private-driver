@@ -114,8 +114,8 @@ window.SITE_CONFIG = {
         caracteristiques: [
           { label: "Passagers", valeur: "Jusqu'à 4" }
         ],
-        image: "assets/img/tesla/la-cloche.jpg",
-        images: ["assets/img/tesla/la-cloche.jpg", "assets/img/tesla/banque-de-france.jpg", "assets/img/tesla/vieux-dijon.jpg", "assets/img/tesla/detail.jpg"],   // galerie de la fiche (vraies photos, plaques floutées)
+        image: "assets/img/tesla/la-cloche-entree.jpg",
+        images: ["assets/img/tesla/la-cloche-entree.jpg", "assets/img/tesla/banque-de-france-avant.jpg", "assets/img/tesla/arriere-notre-dame.jpg", "assets/img/tesla/la-cloche-arriere.jpg", "assets/img/tesla/detail-roue.jpg", "assets/img/tesla/detail-la-cloche.jpg"],   // galerie de la fiche (vraies photos, plaques floutées)
         imageAlt: "Tesla Model Y noire ELEV8, plaque floutée"
       },
       {
