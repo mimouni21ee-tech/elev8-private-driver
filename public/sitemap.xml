@@ -1,19 +1,69 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
   <url>
     <loc>https://elev8privatedriver.com/</loc>
-    <lastmod>2026-10-11</lastmod>
+    <lastmod>2026-12-25</lastmod>
   </url>
   <url>
     <loc>https://elev8privatedriver.com/reservation</loc>
-    <lastmod>2026-11-17</lastmod>
+    <lastmod>2026-12-25</lastmod>
   </url>
   <url>
     <loc>https://elev8privatedriver.com/aeroports/</loc>
-    <lastmod>2026-12-14</lastmod>
+    <lastmod>2026-12-25</lastmod>
   </url>
   <url>
     <loc>https://elev8privatedriver.com/en/</loc>
-    <lastmod>2026-12-14</lastmod>
+    <lastmod>2026-12-25</lastmod>
+  </url>
+  <url>
+    <loc>https://elev8privatedriver.com/megeve/</loc>
+    <lastmod>2026-12-25</lastmod>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://elev8privatedriver.com/megeve/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://elev8privatedriver.com/megeve/en/"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://elev8privatedriver.com/megeve/de/"/>
+    <xhtml:link rel="alternate" hreflang="it" href="https://elev8privatedriver.com/megeve/it/"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://elev8privatedriver.com/megeve/ru/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://elev8privatedriver.com/megeve/en/"/>
+  </url>
+  <url>
+    <loc>https://elev8privatedriver.com/megeve/en/</loc>
+    <lastmod>2026-12-25</lastmod>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://elev8privatedriver.com/megeve/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://elev8privatedriver.com/megeve/en/"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://elev8privatedriver.com/megeve/de/"/>
+    <xhtml:link rel="alternate" hreflang="it" href="https://elev8privatedriver.com/megeve/it/"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://elev8privatedriver.com/megeve/ru/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://elev8privatedriver.com/megeve/en/"/>
+  </url>
+  <url>
+    <loc>https://elev8privatedriver.com/megeve/de/</loc>
+    <lastmod>2026-12-25</lastmod>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://elev8privatedriver.com/megeve/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://elev8privatedriver.com/megeve/en/"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://elev8privatedriver.com/megeve/de/"/>
+    <xhtml:link rel="alternate" hreflang="it" href="https://elev8privatedriver.com/megeve/it/"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://elev8privatedriver.com/megeve/ru/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://elev8privatedriver.com/megeve/en/"/>
+  </url>
+  <url>
+    <loc>https://elev8privatedriver.com/megeve/it/</loc>
+    <lastmod>2026-12-25</lastmod>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://elev8privatedriver.com/megeve/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://elev8privatedriver.com/megeve/en/"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://elev8privatedriver.com/megeve/de/"/>
+    <xhtml:link rel="alternate" hreflang="it" href="https://elev8privatedriver.com/megeve/it/"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://elev8privatedriver.com/megeve/ru/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://elev8privatedriver.com/megeve/en/"/>
+  </url>
+  <url>
+    <loc>https://elev8privatedriver.com/megeve/ru/</loc>
+    <lastmod>2026-12-25</lastmod>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://elev8privatedriver.com/megeve/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://elev8privatedriver.com/megeve/en/"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://elev8privatedriver.com/megeve/de/"/>
+    <xhtml:link rel="alternate" hreflang="it" href="https://elev8privatedriver.com/megeve/it/"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://elev8privatedriver.com/megeve/ru/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://elev8privatedriver.com/megeve/en/"/>
   </url>
 </urlset>
